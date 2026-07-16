@@ -527,6 +527,7 @@
     if (!selected) return null;
     const clipboard = {
       ...selected,
+      locked: undefined,
       points: clonePoints(selected.points),
       segments: measurementModel.isCurveMeasurement(selected) ? cloneSegments(selected.segments) : null,
       circle: selected.circle ? cloneCircle(selected.circle) : selected.circle,
@@ -1740,6 +1741,7 @@
     const pasted = {
       ...source,
       id,
+      locked: undefined,
       name: `${String(source.name || '').trim() || 'Run'} copy`,
       color: source.color || nextMeasurementColor(existingMeasurements, palette),
       pathStyle: clonePathStyle(source.pathStyle),

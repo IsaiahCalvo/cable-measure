@@ -25,6 +25,7 @@
     );
     const canMergePaths = MERGE_PATHS_FEATURE_ENABLED && !!(
       measurement
+      && !locked
       && target
       && (
         measurementCommands?.mergeConnectionForTarget?.({ measurements, measurement, target })
@@ -33,6 +34,7 @@
     );
     const canUnmergePaths = MERGE_PATHS_FEATURE_ENABLED && !!(
       measurement
+      && !locked
       && measurementCommands?.unmergePathState?.(measurement)?.canUnmergePaths
     );
     return { canConvertToLine, canConvertToFreehand, canContinuePath, canMergePaths, canUnmergePaths };
@@ -199,6 +201,13 @@
     const snapConnection = state?.inProgress?.snapConnections?.[continuation.endpoint] || null;
     const selfClosedEndpoint = state?.inProgress?.selfClosedEndpoint || null;
     const measurement = state.measurements?.find(item => item.id === continuation.measurementId);
+    if (!measurementLock.canEdit(measurement)) {
+      state.inProgress = null;
+      showStatus('Unlock this measurement before editing.');
+      renderList();
+      redraw();
+      return true;
+    }
     const ok = measurementCommands?.continueLineMeasurement?.(measurement, {
       endpoint: continuation.endpoint,
       points: (points || []).slice(),
@@ -246,6 +255,11 @@
     const snapConnection = draft?.snapConnections?.[continuation.endpoint] || null;
     const selfClosedEndpoint = draft?.selfClosedEndpoint || null;
     const target = state?.measurements?.find(item => item.id === continuation.measurementId);
+    if (!measurementLock.canEdit(target)) {
+      showStatus('Unlock this measurement before editing.');
+      redraw();
+      return true;
+    }
     const ok = measurement && measurementCommands?.continueFreehandMeasurement?.(target, {
       endpoint: continuation.endpoint,
       segments: measurement.segments,

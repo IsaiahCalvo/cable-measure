@@ -1229,6 +1229,11 @@ stage.addEventListener('mousedown', (e) => {
         recordHistory(historyBefore, 'run deletion');
         renderList();
         redraw();
+      } else {
+        const measurement = state.measurements?.find(m => m.id === hitId);
+        if (measurement && measurementLock.isLocked(measurement)) {
+          showStatus('Unlock this measurement before deleting.');
+        }
       }
     }
   }
@@ -1530,7 +1535,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (inputAction.action === 'delete-selection') {
     const historyBefore = createHistorySnapshot();
-    if (selection.deleteSelectedMeasurements()) {
+    if (selection.deleteSelectedMeasurements({ showStatus })) {
       recordHistory(historyBefore, 'run deletion');
       renderList(); redraw();
     }
@@ -2463,6 +2468,8 @@ function buildMeasItem(m, sidebarMeta = {}) {
       recordHistory(historyBefore, 'run deletion');
       renderList();
       redraw();
+    } else if (measurementLock.isLocked(m)) {
+      showStatus('Unlock this measurement before deleting.');
     }
   });
   item.addEventListener('contextmenu', async (e) => {

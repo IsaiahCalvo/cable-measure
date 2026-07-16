@@ -91,14 +91,17 @@
       return result.deleted;
     }
 
-    function deleteSelectedMeasurements() {
+    function deleteSelectedMeasurements({ showStatus } = {}) {
       const selectedIds = currentIds();
       if (!selectedIds.length) return false;
       const selected = new Set(selectedIds.map(String));
       const removable = new Set((state.measurements || [])
         .filter(measurement => selected.has(String(measurement.id)) && canDelete(measurement))
         .map(measurement => String(measurement.id)));
-      if (!removable.size) return false;
+      if (!removable.size) {
+        if (typeof showStatus === 'function') showStatus('Unlock this measurement before deleting.');
+        return false;
+      }
       const nextMeasurements = state.measurements.filter(measurement => !removable.has(String(measurement.id)));
       if (nextMeasurements.length === state.measurements.length) {
         set([]);
