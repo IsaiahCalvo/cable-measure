@@ -1663,7 +1663,9 @@
   function remapSnapConnectionsForUnmerge(measurements, restored, mergedMeasurement, sources) {
     if (!mergedMeasurement || !sources?.length) return;
     for (const measurement of measurements || []) {
-      measurement.snapConnections = (measurement.snapConnections || []).map(connection => {
+      const connections = measurement.snapConnections || [];
+      if (!connections.some(connection => String(connection?.targetId) === String(mergedMeasurement.id))) continue;
+      measurement.snapConnections = connections.map(connection => {
         if (String(connection?.targetId) !== String(mergedMeasurement.id)) return connection;
         const target = unmergedEndpointTarget(sources, connection.targetEndpoint);
         if (!target) return connection;
