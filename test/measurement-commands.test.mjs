@@ -1279,6 +1279,39 @@ test('cloneMeasurementForClipboard deep-copies geometry and stores source scale 
   assert.equal(clipboard.shape.previousLine.points[0].x, 0);
 });
 
+test('copy, paste, and duplicate create unlocked measurements from a locked source', async () => {
+  const commands = await loadCommands();
+  const source = linePath(90, [{ x: 0, y: 0 }, { x: 20, y: 0 }], {
+    locked: true,
+    lengthPx: 20,
+    lengthInches: 10,
+  });
+
+  const clipboard = commands.cloneMeasurementForClipboard(source, { 1: 2 });
+  const pasted = commands.createPastedMeasurement({
+    source,
+    id: 91,
+    existingMeasurements: [source],
+    palette: [],
+    pasteAt: { x: 100, y: 100 },
+    currentPage: 1,
+    pxPerInch: 2,
+  });
+  const duplicate = commands.createDuplicateMeasurement({
+    source,
+    id: 92,
+    existingMeasurements: [source],
+    palette: [],
+    pageScales: { 1: 2 },
+    pageSize: { width: 500, height: 500 },
+  });
+
+  assert.equal(Object.hasOwn(clipboard, 'locked'), false);
+  assert.equal(Object.hasOwn(pasted, 'locked'), false);
+  assert.equal(Object.hasOwn(duplicate, 'locked'), false);
+  assert.equal(source.locked, true);
+});
+
 test('createDuplicateMeasurement offsets a selected run on its source page and preserves paste metadata', async () => {
   const commands = await loadCommands();
   const source = {

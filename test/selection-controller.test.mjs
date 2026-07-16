@@ -104,3 +104,23 @@ test('single deletion refuses a locked measurement', async () => {
   }), false);
   assert.deepEqual(plain(state.measurements), [{ id: 1, locked: true }]);
 });
+
+test('locked deletion reports why direct and group deletion were blocked', async () => {
+  const selectionModule = await loadSelectionController();
+  const state = { selectedId: 1, selectedIds: [1], measurements: [{ id: 1, locked: true }] };
+  const messages = [];
+  const selection = selectionModule.createSelectionController({
+    state,
+    canDeleteMeasurement: measurement => measurement.locked !== true,
+    setMeasurements() { throw new Error('locked measurement should remain'); },
+  });
+
+  assert.equal(selection.deleteMeasurement(1, () => {
+    throw new Error('delete command should not run');
+  }, { showStatus: message => messages.push(message) }), false);
+  assert.equal(selection.deleteSelectedMeasurements({ showStatus: message => messages.push(message) }), false);
+  assert.deepEqual(messages, [
+    'Unlock this measurement before deleting.',
+    'Unlock this measurement before deleting.',
+  ]);
+});

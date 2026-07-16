@@ -51,6 +51,7 @@
       const { refresh = true } = options;
       const measurement = typeof measurementOrId === 'object' ? measurementOrId : measurementById(measurementOrId);
       if (!measurement) return false;
+      if (refuseLockedLengthEdit(measurement)) return false;
       const pxPerInch = scaleForPage(measurement.page);
       if (!pxPerInch || measurement.lengthInches == null) {
         showStatus('Set a page scale before editing Length.');

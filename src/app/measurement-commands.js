@@ -525,8 +525,9 @@
 
   function cloneMeasurementForClipboard(selected, pageScales) {
     if (!selected) return null;
+    const { locked: _locked, ...copyable } = selected;
     const clipboard = {
-      ...selected,
+      ...copyable,
       points: clonePoints(selected.points),
       segments: measurementModel.isCurveMeasurement(selected) ? cloneSegments(selected.segments) : null,
       circle: selected.circle ? cloneCircle(selected.circle) : selected.circle,
@@ -1753,6 +1754,7 @@
     constrainGeometry,
   }) {
     if (!source || !pasteAt) return null;
+    const { locked: _locked, ...copyable } = source;
     const bounds = measurementModel.measurementBounds(source);
     if (!bounds) return null;
     const dx = pasteAt.x - bounds.cx;
@@ -1799,7 +1801,7 @@
     }
 
     const pasted = {
-      ...source,
+      ...copyable,
       id,
       name: `${String(source.name || '').trim() || 'Run'} copy`,
       color: source.color || nextMeasurementColor(existingMeasurements, palette),

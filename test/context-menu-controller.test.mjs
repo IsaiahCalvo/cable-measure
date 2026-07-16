@@ -393,6 +393,41 @@ test('finishLineContinuation preserves a self-closing continuation snap', async 
   ]);
 });
 
+test('finishLineContinuation refuses a run locked after continuation began', async () => {
+  const { controller } = await loadController();
+  const measurement = { id: 'locked-line', locked: true, points: [{ x: 0, y: 0 }, { x: 20, y: 0 }] };
+  const calls = [];
+  const state = {
+    measurements: [measurement],
+    inProgress: {
+      continuation: { measurementId: 'locked-line', endpoint: 'end' },
+      points: [{ x: 20, y: 0 }, { x: 40, y: 0 }],
+    },
+  };
+
+  assert.equal(controller.finishLineContinuation({
+    state,
+    points: state.inProgress.points,
+    page: 1,
+    historyBefore: { before: true },
+    measurementCommands: {
+      continueLineMeasurement() { throw new Error('locked continuation must not commit'); },
+    },
+    scaleForPage: () => 5,
+    recordHistory: () => calls.push('history'),
+    renderList: () => calls.push('render-list'),
+    redraw: () => calls.push('redraw'),
+    showStatus: text => calls.push(['status', text]),
+  }), true);
+
+  assert.equal(state.inProgress, null);
+  assert.deepEqual(calls, [
+    ['status', 'Unlock this measurement before editing.'],
+    'render-list',
+    'redraw',
+  ]);
+});
+
 test('finishLineContinuation infers a self-closing snap from closed continuation geometry', async () => {
   const { controller } = await loadController();
   const measurement = {
@@ -499,6 +534,33 @@ test('finishFreehandContinuation preserves a self-closing continuation snap', as
     'render-list',
     'redraw',
     ['status', 'Path continued'],
+  ]);
+});
+
+test('finishFreehandContinuation refuses a run locked after continuation began', async () => {
+  const { controller } = await loadController();
+  const target = { id: 'locked-freehand', locked: true, shape: { active: 'freehand' } };
+  const calls = [];
+
+  assert.equal(controller.finishFreehandContinuation({
+    state: { measurements: [target] },
+    draft: { continuation: { measurementId: 'locked-freehand', endpoint: 'end' } },
+    measurement: { segments: [{ from: { x: 0, y: 0 }, to: { x: 10, y: 10 } }] },
+    page: 1,
+    historyBefore: { before: true },
+    measurementCommands: {
+      continueFreehandMeasurement() { throw new Error('locked continuation must not commit'); },
+    },
+    scaleForPage: () => 5,
+    recordHistory: () => calls.push('history'),
+    renderList: () => calls.push('render-list'),
+    redraw: () => calls.push('redraw'),
+    showStatus: text => calls.push(['status', text]),
+  }), true);
+
+  assert.deepEqual(calls, [
+    ['status', 'Unlock this measurement before editing.'],
+    'redraw',
   ]);
 });
 
