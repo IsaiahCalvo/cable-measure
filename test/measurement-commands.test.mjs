@@ -2248,6 +2248,128 @@ test('mergeSnappedEndpointPaths keeps chain endpoint snaps so merged paths can m
   });
 });
 
+test('unmergePaths restores external snap targets rewritten during merge', async () => {
+  const commands = await loadCommands();
+  const first = linePath(330, [{ x: 0, y: 0 }, { x: 10, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 331, targetEndpoint: 'start' }],
+  });
+  const second = linePath(331, [{ x: 10, y: 0 }, { x: 20, y: 0 }]);
+  const external = linePath(332, [{ x: 30, y: 0 }, { x: 20, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 331, targetEndpoint: 'end' }],
+  });
+
+  const merged = commands.mergeSnappedEndpointPaths([first, second, external], {
+    sourceId: 330,
+    sourceEndpoint: 'end',
+    targetId: 331,
+    targetEndpoint: 'start',
+  }, { pxPerInch: 5, mergeName: 'Merged Path 1' });
+
+  assert.equal(merged.merged, true);
+  assert.deepEqual(plain(merged.measurements.find(measurement => measurement.id === 332).snapConnections), [
+    { endpoint: 'end', targetId: 330, targetEndpoint: 'end' },
+  ]);
+
+  const unmerged = commands.unmergePaths(merged.measurements, merged.measurement.id, {
+    mode: 'original',
+    pxPerInch: 5,
+  });
+
+  assert.equal(unmerged.unmerged, true);
+  assert.deepEqual(plain(unmerged.measurements.find(measurement => measurement.id === 332).snapConnections), [
+    { endpoint: 'end', targetId: 331, targetEndpoint: 'end' },
+  ]);
+});
+
+test('unmergePaths transfers snaps added from a merged outer endpoint', async () => {
+  const commands = await loadCommands();
+  const first = linePath(350, [{ x: 0, y: 0 }, { x: 10, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 351, targetEndpoint: 'start' }],
+  });
+  const second = linePath(351, [{ x: 10, y: 0 }, { x: 20, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 352, targetEndpoint: 'start' }],
+  });
+  const previous = linePath(352, [{ x: 20, y: 0 }, { x: 30, y: 0 }]);
+  const replacement = linePath(353, [{ x: 20, y: 0 }, { x: 40, y: 0 }]);
+  const merged = commands.mergeSnappedEndpointPaths([first, second, previous, replacement], {
+    sourceId: 350,
+    sourceEndpoint: 'end',
+    targetId: 351,
+    targetEndpoint: 'start',
+  }, { pxPerInch: 5, mergeName: 'Merged Path 1' });
+  merged.measurement.snapConnections = [
+    { endpoint: 'end', targetId: 353, targetEndpoint: 'start' },
+  ];
+
+  const unmerged = commands.unmergePaths(merged.measurements, merged.measurement.id, {
+    mode: 'original',
+    pxPerInch: 5,
+  });
+
+  assert.equal(unmerged.unmerged, true);
+  assert.deepEqual(plain(unmerged.measurements.find(measurement => measurement.id === 351).snapConnections), [
+    { endpoint: 'end', targetId: 353, targetEndpoint: 'start' },
+  ]);
+});
+
+test('unmergePaths does not restore an outer snap cleared after merge', async () => {
+  const commands = await loadCommands();
+  const first = linePath(360, [{ x: 0, y: 0 }, { x: 10, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 361, targetEndpoint: 'start' }],
+  });
+  const second = linePath(361, [{ x: 10, y: 0 }, { x: 20, y: 0 }], {
+    snapConnections: [{ endpoint: 'end', targetId: 362, targetEndpoint: 'start' }],
+  });
+  const external = linePath(362, [{ x: 20, y: 0 }, { x: 30, y: 0 }]);
+  const merged = commands.mergeSnappedEndpointPaths([first, second, external], {
+    sourceId: 360,
+    sourceEndpoint: 'end',
+    targetId: 361,
+    targetEndpoint: 'start',
+  }, { pxPerInch: 5, mergeName: 'Merged Path 1' });
+  merged.measurement.snapConnections = [];
+
+  const unmerged = commands.unmergePaths(merged.measurements, merged.measurement.id, {
+    mode: 'original',
+    pxPerInch: 5,
+  });
+
+  assert.equal(unmerged.unmerged, true);
+  assert.deepEqual(plain(unmerged.measurements.find(measurement => measurement.id === 361).snapConnections), []);
+});
+
+test('maintained unmerge restores original direction for reversed merge sources', async () => {
+  const commands = await loadCommands();
+  const first = linePath(340, [{ x: 10, y: 0 }, { x: 20, y: 0 }], {
+    snapConnections: [{ endpoint: 'start', targetId: 341, targetEndpoint: 'start' }],
+  });
+  const second = linePath(341, [{ x: 10, y: 0 }, { x: 0, y: 0 }]);
+  const merged = commands.mergeSnappedEndpointPaths([first, second], {
+    sourceId: 340,
+    sourceEndpoint: 'start',
+    targetId: 341,
+    targetEndpoint: 'start',
+  }, { pxPerInch: 5, mergeName: 'Merged Path 1' });
+
+  assert.equal(merged.merged, true);
+  assert.equal(merged.measurement.mergeMemory.sources.find(source => source.originalId === 341).reversed, true);
+
+  const unmerged = commands.unmergePaths(merged.measurements, merged.measurement.id, {
+    mode: 'maintain-edits',
+    pxPerInch: 5,
+  });
+
+  assert.equal(unmerged.unmerged, true);
+  assert.deepEqual(plain(unmerged.measurements.find(measurement => measurement.id === 340).points), [
+    { x: 10, y: 0 },
+    { x: 20, y: 0 },
+  ]);
+  assert.deepEqual(plain(unmerged.measurements.find(measurement => measurement.id === 341).points), [
+    { x: 10, y: 0 },
+    { x: 0, y: 0 },
+  ]);
+});
+
 test('copy and paste preserve mixed merge memory and move portion boundaries', async () => {
   const commands = await loadCommands();
   const line = linePath(130, [{ x: 0, y: 0 }, { x: 10, y: 0 }], {

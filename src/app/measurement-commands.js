@@ -1629,21 +1629,78 @@
   function measurementFromMaintainedSource(source, { pxPerInch } = {}) {
     const measurement = sourceOriginalMeasurement(source);
     const kind = source?.kind === 'freehand' ? 'freehand' : 'line';
+    const current = source?.reversed
+      ? reverseCurrentGeometry(kind, source.current)
+      : source.current;
     measurement.drawType = kind;
     measurement.shape = measurementModel.cloneShapeMetadata(measurement.shape, kind);
     measurement.shape.active = kind;
     delete measurement.mergeMemory;
     if (kind === 'freehand') {
-      measurement.segments = cloneSegments(source.current?.segments || []);
-      measurement.points = clonePoints(source.current?.points?.length
-        ? source.current.points
+      measurement.segments = cloneSegments(current?.segments || []);
+      measurement.points = clonePoints(current?.points?.length
+        ? current.points
         : measurementModel.anchorsFromSegments(measurement.segments));
     } else {
-      measurement.points = clonePoints(source.current?.points || []);
+      measurement.points = clonePoints(current?.points || []);
       measurement.segments = null;
     }
     finalizeMeasurementGeometry(measurement, { pxPerInch });
     return measurement;
+  }
+
+  function unmergedEndpointTarget(sources, endpoint) {
+    if (!sources?.length || !isEndpoint(endpoint)) return null;
+    const source = endpoint === 'start' ? sources[0] : sources[sources.length - 1];
+    const targetId = source?.originalId ?? source?.original?.id;
+    if (targetId == null) return null;
+    return {
+      targetId,
+      targetEndpoint: source.reversed ? oppositeEndpoint(endpoint) : endpoint,
+    };
+  }
+
+  function remapSnapConnectionsForUnmerge(measurements, restored, mergedMeasurement, sources) {
+    if (!mergedMeasurement || !sources?.length) return;
+    for (const measurement of measurements || []) {
+      const connections = measurement.snapConnections || [];
+      if (!connections.some(connection => String(connection?.targetId) === String(mergedMeasurement.id))) continue;
+      measurement.snapConnections = connections.map(connection => {
+        if (String(connection?.targetId) !== String(mergedMeasurement.id)) return connection;
+        const target = unmergedEndpointTarget(sources, connection.targetEndpoint);
+        if (!target) return connection;
+        return {
+          ...connection,
+          ...target,
+        };
+      });
+    }
+
+    const restoredById = id => restored.find(measurement => String(measurement?.id) === String(id));
+    for (const endpoint of ['start', 'end']) {
+      const endpointTarget = unmergedEndpointTarget(sources, endpoint);
+      const owner = endpointTarget ? restoredById(endpointTarget.targetId) : null;
+      if (!owner) continue;
+      owner.snapConnections = (owner.snapConnections || [])
+        .filter(connection => connection.endpoint !== endpointTarget.targetEndpoint);
+    }
+    for (const connection of mergedMeasurement.snapConnections || []) {
+      const endpointTarget = unmergedEndpointTarget(sources, connection.endpoint);
+      if (!endpointTarget) continue;
+      const owner = restoredById(endpointTarget.targetId);
+      if (!owner) continue;
+      const target = String(connection.targetId) === String(mergedMeasurement.id)
+        ? unmergedEndpointTarget(sources, connection.targetEndpoint)
+        : { targetId: connection.targetId, targetEndpoint: connection.targetEndpoint };
+      if (!target) continue;
+      owner.snapConnections = dedupeSnapConnections([
+        ...(owner.snapConnections || []).filter(existing => existing.endpoint !== endpointTarget.targetEndpoint),
+        {
+          endpoint: endpointTarget.targetEndpoint,
+          ...target,
+        },
+      ]);
+    }
   }
 
   function unmergePaths(measurementList, measurementId, { mode = 'original', pxPerInch } = {}) {
@@ -1661,9 +1718,13 @@
       ? maintainedSources.map(source => measurementFromMaintainedSource(source, { pxPerInch }))
       : sources.map(sourceOriginalMeasurement))
       .map((restoredMeasurement, sourceIndex) => restoreSourcePanelOrder(restoredMeasurement, sources[sourceIndex]));
-    const measurements = sortMeasurementsByPanelOrder([
+    const remaining = [
       ...list.slice(0, index),
       ...list.slice(index + 1),
+    ];
+    remapSnapConnectionsForUnmerge(remaining, restored, measurement, sources);
+    const measurements = sortMeasurementsByPanelOrder([
+      ...remaining,
       ...restored,
     ]);
     return {
