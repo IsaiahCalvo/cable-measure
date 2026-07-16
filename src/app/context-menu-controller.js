@@ -1,5 +1,6 @@
 (function () {
   const MERGE_PATHS_FEATURE_ENABLED = false;
+  const measurementLock = window.TakeoffMeasurementLock;
 
   function selectedMergeConnection({ measurement, measurementCommands, target, measurements, selectedIds } = {}) {
     if (!measurement || !target || !measurementCommands?.mergeConnectionForSelectedMeasurements) return null;
@@ -12,10 +13,12 @@
   }
 
   function conversionMenuState({ measurement, measurementModel, measurementCommands, target, measurements, selectedIds } = {}) {
-    const canConvertToLine = !!(measurement && measurementModel?.isFreehandMeasurement(measurement));
-    const canConvertToFreehand = !!(measurement && measurementModel?.isLineMeasurement(measurement));
+    const locked = measurementLock.isLocked(measurement);
+    const canConvertToLine = !!(measurement && !locked && measurementModel?.isFreehandMeasurement(measurement));
+    const canConvertToFreehand = !!(measurement && !locked && measurementModel?.isLineMeasurement(measurement));
     const canContinuePath = !!(
       measurement
+      && !locked
       && target
       && !measurementModel?.isMixedMeasurement?.(measurement)
       && measurementCommands?.continuationEndpointRole?.(measurement, target)
@@ -99,6 +102,15 @@
     return { canTogglePath, canToggleCategory, pathVisible, categoryVisible, categoryKey };
   }
 
+  function applyLockMenuState({ contextMenu, measurement } = {}) {
+    const button = contextMenu?.querySelector('[data-action="toggle-lock"]');
+    const canToggleLock = !!measurement;
+    const locked = measurementLock.isLocked(measurement);
+    setButtonState(button, canToggleLock);
+    if (button) button.textContent = locked ? 'Unlock' : 'Lock';
+    return { canToggleLock, locked };
+  }
+
   function areaMenuState({ measurement, measurementModel } = {}) {
     const canToggleArea = !!(measurement && measurementModel?.isClosedMeasurement?.(measurement));
     const areaVisible = !!(canToggleArea && measurement?.area?.enabled);
@@ -128,7 +140,7 @@
     if (!state || !target || target.kind !== 'anchor-hit') return false;
     const measurementId = target.measurementId ?? state.selectedId;
     const measurement = state.measurements?.find(item => item.id === measurementId);
-    if (!measurement) return false;
+    if (!measurementLock.canEdit(measurement)) return false;
     const endpoint = measurementCommands?.continuationEndpointRole?.(measurement, target);
     if (!endpoint) return false;
     const points = measurement.points || [];
@@ -278,7 +290,7 @@
     focusMeasurementName,
   } = {}) {
     const measurement = state?.measurements?.find(item => item.id === state.selectedId);
-    if (!measurement) return false;
+    if (!measurementLock.canEdit(measurement)) return false;
     const historyBefore = createHistorySnapshot();
     const ok = nextShape === 'line'
       ? measurementCommands.convertFreehandMeasurementToLine(measurement, { pxPerInch: scaleForPage(measurement.page) })
@@ -342,6 +354,37 @@
     redraw();
     recordHistory(historyBefore, nextVisible ? 'category show' : 'category hide');
     showStatus(`${nextVisible ? 'Shown' : 'Hidden'} category`);
+    return true;
+  }
+
+  function toggleSelectedMeasurementLock({
+    state,
+    measurementCommands,
+    measurementById,
+    contextTarget,
+    createHistorySnapshot,
+    endRotateMode,
+    renderList,
+    redraw,
+    recordHistory,
+    showStatus,
+  } = {}) {
+    const targetId = contextTarget?.measurementId ?? state?.contextTarget?.measurementId ?? state?.selectedId;
+    const selected = typeof measurementById === 'function'
+      ? measurementById(targetId)
+      : state?.measurements?.find(measurement => measurement.id === targetId);
+    if (!selected) {
+      showStatus('Select a measurement before locking.');
+      return false;
+    }
+    const historyBefore = createHistorySnapshot();
+    const result = measurementCommands?.toggleMeasurementLock?.(selected);
+    if (!result?.updated) return false;
+    if (result.locked && state.rotateModeId === selected.id) endRotateMode();
+    renderList();
+    redraw();
+    recordHistory(historyBefore, result.locked ? 'run lock' : 'run unlock');
+    showStatus(`${result.locked ? 'Locked' : 'Unlocked'} ${selected.name || 'measurement'}`);
     return true;
   }
 
@@ -429,6 +472,7 @@
     positionContextMenu,
     applyConversionMenuState,
     applyVisibilityMenuState,
+    applyLockMenuState,
     areaMenuState,
     applyAreaMenuState,
     beginContinuePath,
@@ -437,6 +481,7 @@
     convertSelectedMeasurement,
     toggleSelectedPathVisibility,
     toggleSelectedCategoryVisibility,
+    toggleSelectedMeasurementLock,
     toggleSelectedArea,
     mergeSnappedPaths,
   };

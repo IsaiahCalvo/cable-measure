@@ -286,6 +286,42 @@ test('drawPolyline renders active length edits inside the SVG label', async () =
   assert.equal(group.children.some(child => child.attrs?.class === 'canvas-length-tag'), false);
 });
 
+test('drawPolyline replaces the floating label accent only while locked', async () => {
+  const renderer = await loadRenderer();
+  const drawSvg = {
+    children: [],
+    appendChild(child) { this.children.push(child); return child; },
+  };
+  const measurementRenderer = renderer.createMeasurementRenderer({
+    drawSvg,
+    drawCtx: createDrawContext(),
+    overlayPageSize: value => value,
+  });
+
+  measurementRenderer.drawPolyline([{ x: 0, y: 0 }, { x: 80, y: 0 }], {
+    color: '#36d399',
+    labelColor: '#36d399',
+    label: '12.50 ft',
+    labelT: 0.5,
+    measurementId: 'locked-run',
+    labelLocked: true,
+  });
+  measurementRenderer.drawPolyline([{ x: 0, y: 20 }, { x: 80, y: 20 }], {
+    color: '#36d399',
+    labelColor: '#36d399',
+    label: '12.50 ft',
+    labelT: 0.5,
+    measurementId: 'unlocked-run',
+  });
+
+  const lockedLabel = drawSvg.children[0].children.find(child => child.attrs?.class === 'canvas-length-tag');
+  const unlockedLabel = drawSvg.children[1].children.find(child => child.attrs?.class === 'canvas-length-tag');
+  assert.equal(lockedLabel.children.some(child => child.attrs?.class === 'canvas-length-tag-accent'), false);
+  assert.equal(unlockedLabel.children.some(child => child.attrs?.class === 'canvas-length-tag-accent'), true);
+  assert.ok(lockedLabel.children.find(child => child.attrs?.class === 'canvas-length-tag-lock-indicator locked'));
+  assert.equal(unlockedLabel.children.some(child => child.attrs?.class?.includes('canvas-length-tag-lock-indicator')), false);
+});
+
 test('drawPolyline adds a hover-only label navigation chevron for saved labels', async () => {
   const renderer = await loadRenderer();
   const drawSvg = {

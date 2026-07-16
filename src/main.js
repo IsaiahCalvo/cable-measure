@@ -6,13 +6,14 @@ import './app/path-aggregation.js';
 import './app/sidebar.js?v=single-page-tabs-1';
 import './app/sidebar-view.js?v=single-page-tabs-1';
 import './app/sidebar-controller.js?v=sidebar-row-selection-1';
-import './app/length-edit-controller.js';
+import './app/measurement-lock.js?v=kal-96-lock-1';
+import './app/length-edit-controller.js?v=kal-96-lock-1';
 import './app/path-templates.js'; import './app/path-style-renderer.js?v=preview-panel-icon-1'; import './app/path-dock.js'; import './app/path-settings.js';
 import './app/path-template-store.js'; import './app/path-template-view.js?v=preview-panel-fit-2';
-import './app/state.js?v=merge-name-counters-1'; import './app/selection-controller.js?v=marquee-group-drag-1';
+import './app/state.js?v=merge-name-counters-1'; import './app/selection-controller.js?v=kal-96-lock-1';
 import './app/geometry.js';
 import './app/measurements.js?v=area-fill-1';
-import './app/run-details.js'; import './app/run-detail-modal.js'; import './app/measurement-commands.js?v=path-continuation-1';
+import './app/run-details.js'; import './app/run-detail-modal.js'; import './app/measurement-commands.js?v=kal-96-lock-1';
 import './app/measurement-workflows.js'; import './app/unmerge-path-modal.js?v=unmerge-auto-1'; import './app/circle-arc-tool.js'; import './app/tool-mode-menu.js';
 import './app/page-state.js';
 import './app/continuous-scroll.js';
@@ -24,7 +25,7 @@ import './app/pdf-page-cache.js';
 import './app/pdf-engine.js';
 import './app/pdf-detail-tile.js';
 import './app/performance-logger.js'; import './app/performance-controller.js';
-import './app/input-controller.js'; import './app/context-menu-controller.js?v=path-continuation-1';
+import './app/input-controller.js'; import './app/context-menu-controller.js?v=kal-96-lock-1';
 import './app/pointer-controller.js';
 import './app/pointer-workflow.js?v=transform-resize-1';
 import './app/document-loader.js';
@@ -33,7 +34,7 @@ import './app/document-store.js?v=merge-name-counters-1';
 import './app/export-controller.js';
 import './app/calibration-controller.js?v=scale-reference-1';
 import './app/calibration-workflow.js?v=scale-reference-1';
-import './app/svg-renderer.js?v=area-label-fit-1';
+import './app/svg-renderer.js?v=kal-96-lock-1';
 import './app/history.js?v=merge-name-counters-1';
 import './app/units.js?v=unit-squared-1';
 import './app/tooltip-controller.js';
@@ -45,6 +46,7 @@ const stateStore = window.TakeoffState;
 const pathTemplateStore = window.TakeoffPathTemplateStore.createPathTemplateStore();
 const sidebarView = window.TakeoffSidebarView;
 const sidebarController = window.TakeoffSidebarController;
+const measurementLock = window.TakeoffMeasurementLock;
 const pathSettings = window.TakeoffPathSettings;
 const pointerController = window.TakeoffPointerController;
 const pointerWorkflow = window.TakeoffPointerWorkflow;
@@ -176,7 +178,7 @@ const rotationPill = $('rotationPill'), rotationInput = $('rotationInput');
 const undoButton = $('undoButton'), redoButton = $('redoButton');
 const exportWrap = $('exportWrap');
 
-const selection = window.TakeoffSelectionController.createSelectionController({ state, matches: sidebarController.measurementIdMatches, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState), endRotateMode });
+const selection = window.TakeoffSelectionController.createSelectionController({ state, matches: sidebarController.measurementIdMatches, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState), endRotateMode, canDeleteMeasurement: measurementLock.canEdit });
 const marqueeSelection = window.TakeoffMarqueeController.createMarqueeController({ state, hitTesting: window.TakeoffHitTesting, screenToImage, measurementsForSelection: measurementsOnCurrentPage, selection, stage, renderList, redraw, drawSvg, svgNode, overlayPageSize }); const pointerMarquee = window.TakeoffMarqueePointerController.createPointerMarqueeController({ state, screenToImage, lengthLabelNavigationTarget, isPointInBox, findNearestVertex, findLabelHit, findNearestMeasurement, findTransformResizeHandleHit, clearActiveFitMode, endRotateMode, marqueeSelection });
 const exportButton = $('exportButton');
 const exportXlsxButton = $('exportXlsx');
@@ -382,16 +384,18 @@ function activePathForNewRun(draft = null) { return draft?.activePath || window.
 function openContextMenu(clientX, clientY, measurementId = null, target = null) {
   if (measurementId != null) selection.selectForContextMenu(measurementId);
   state.contextTarget = target;
-  const canActOnRun = state.selectedId != null, targetedMeasurement = measurementId != null ? state.measurements.find(x => x.id === measurementId) : null;
+  const selectedMeasurement = measurementById(state.selectedId), targetedMeasurement = measurementId != null ? measurementById(measurementId) : null;
+  const canActOnRun = !!selectedMeasurement, selectedLocked = measurementLock.isLocked(selectedMeasurement), targetLocked = measurementLock.isLocked(targetedMeasurement);
   const addButton = contextMenu.querySelector('[data-action="add-anchor"]'), removeButton = contextMenu.querySelector('[data-action="remove-anchor"]');
-  const canEditAnchors = !!(targetedMeasurement && !isMixedMeasurement?.(targetedMeasurement) && !isCircleMeasurement(targetedMeasurement) && !isArcMeasurement(targetedMeasurement));
+  const canEditAnchors = !!(targetedMeasurement && !targetLocked && !isMixedMeasurement?.(targetedMeasurement) && !isCircleMeasurement(targetedMeasurement) && !isArcMeasurement(targetedMeasurement));
   const canAddAnchor = !!(canEditAnchors && target && target.kind === 'path-hit'), canRemoveAnchor = !!(canEditAnchors && target && target.kind === 'anchor-hit' && canRemoveAnchorFromTarget(target));
   addButton.disabled = !canAddAnchor;
   removeButton.disabled = !canRemoveAnchor;
-  for (const action of ['cut', 'copy', 'rotate']) contextMenu.querySelector(`[data-action="${action}"]`).disabled = !canActOnRun;
+  for (const action of ['cut', 'copy', 'rotate']) contextMenu.querySelector(`[data-action="${action}"]`).disabled = !canActOnRun || (action !== 'copy' && selectedLocked);
   contextMenu.querySelector('[data-action="paste"]').disabled = !state.copiedMeasurement;
   contextMenuController.applyConversionMenuState({ contextMenu, measurement: targetedMeasurement, measurementModel: window.TakeoffMeasurements, measurementCommands, target, measurements: state.measurements, selectedIds: selection.currentIds() });
   contextMenuController.applyVisibilityMenuState({ contextMenu, measurement: targetedMeasurement, state, stateStore });
+  contextMenuController.applyLockMenuState({ contextMenu, measurement: targetedMeasurement });
   contextMenuController.applyAreaMenuState({ contextMenu, measurement: targetedMeasurement, measurementModel: window.TakeoffMeasurements });
   contextMenu.classList.add('show');
   contextMenuController.positionContextMenu({ contextMenu, clientX, clientY, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight });
@@ -1059,11 +1063,11 @@ stage.addEventListener('mousedown', (e) => {
   state.cursorImg = p;
   state.shiftHeld = e.shiftKey;
   const resizeHandleHit = e.button === 0 && state.rotateModeId ? findTransformResizeHandleHit(p) : null;
-  if (resizeHandleHit) { const m = state.measurements.find(x => x.id === resizeHandleHit.measurementId), frame = getRotationFrame(m); if (m && frame) { clearActiveFitMode(); state.transformResizeDrag = pointerWorkflow.createTransformResizeDrag({ measurement: m, frame, handle: resizeHandleHit.handle, pointer: localPointForMeasurement(m, p), historyBefore: createHistorySnapshot() }); stage.classList.add('dragging'); e.preventDefault(); return; } }
+  if (resizeHandleHit) { const m = state.measurements.find(x => x.id === resizeHandleHit.measurementId), frame = getRotationFrame(m); if (frame && measurementLock.canEdit(m)) { clearActiveFitMode(); state.transformResizeDrag = pointerWorkflow.createTransformResizeDrag({ measurement: m, frame, handle: resizeHandleHit.handle, pointer: localPointForMeasurement(m, p), historyBefore: createHistorySnapshot() }); stage.classList.add('dragging'); e.preventDefault(); return; } }
   if (e.button === 0 && state.rotateModeId && isPointInBox(p, state.rotationHandleHitbox)) {
     const m = state.measurements.find(x => x.id === state.rotateModeId);
     const frame = getRotationFrame(m);
-    if (m && frame) {
+    if (frame && measurementLock.canEdit(m)) {
       clearActiveFitMode();
       state.rotationDrag = pointerWorkflow.createRotationDrag({
         measurement: m,
@@ -1109,6 +1113,7 @@ stage.addEventListener('mousedown', (e) => {
     if (v) {
       if (handleSelectionHit(v.measurementId, { editHandle: v.kind === 'curve-control' })) return;
       const m = state.measurements.find(x => x.id === v.measurementId), endpoint = measurementCommands.continuationEndpointRole(m, v), breaksAreaClosure = !!(endpoint && m?.area?.enabled && isClosedMeasurement?.(m));
+      if (!measurementLock.canEdit(m)) { renderList(); redraw(); return; }
       state.dragVertex = { ...v, historyBefore: createHistorySnapshot(), breaksAreaClosure, suppressSelfCloseSnap: breaksAreaClosure };
       stage.classList.add('dragging');
       renderList();
@@ -1130,8 +1135,8 @@ stage.addEventListener('mousedown', (e) => {
     if (hitId != null) {
       if (handleSelectionHit(hitId)) return;
       const m = state.measurements.find(x => x.id === hitId);
-      if (m) {
-        const selectedDragMeasurements = selection.isSelected(hitId) ? [m, ...selection.currentIds().map(measurementById).filter(x => x && !sidebarController.measurementIdMatches(x.id, hitId) && (x.page || 1) === (m.page || 1))] : [];
+      if (measurementLock.canEdit(m)) {
+        const selectedDragMeasurements = selection.isSelected(hitId) ? [m, ...measurementLock.editableMeasurements(selection.currentIds().map(measurementById)).filter(x => !sidebarController.measurementIdMatches(x.id, hitId) && (x.page || 1) === (m.page || 1))] : [];
         state.dragMeasurement = selectedDragMeasurements.length > 1 ? pointerWorkflow.createMeasurementGroupDrag({ measurements: selectedDragMeasurements, pointer: localPointForMeasurement(m, p), historyBefore: createHistorySnapshot() }) : pointerWorkflow.createMeasurementDrag({
           measurement: m,
           pointer: localPointForMeasurement(m, p),
@@ -1549,7 +1554,7 @@ window.addEventListener('keydown', (e) => {
 function isTextEntryTarget(target) { return inputController.isTextEntryTarget(target); }
 
 contextMenu.addEventListener('click', (e) => {
-  const action = e.target.closest('button')?.dataset.action;
+  const action = e.target.closest('button')?.dataset.action, menuTarget = state.contextTarget;
   if (!action) return;
   let handledAnchorAction = false;
   if (action === 'add-anchor') handledAnchorAction = addAnchorFromContext();
@@ -1563,6 +1568,7 @@ contextMenu.addEventListener('click', (e) => {
   if (action === 'duplicate') duplicateSelectedMeasurement();
   if (action === 'paste') pasteCopiedMeasurement();
   if (action === 'rotate') beginRotateMode(state.selectedId);
+  if (action === 'toggle-lock') contextMenuController.toggleSelectedMeasurementLock({ state, measurementCommands, measurementById, contextTarget: menuTarget, createHistorySnapshot, endRotateMode, renderList, redraw, recordHistory, showStatus });
   if (action === 'toggle-path-visibility') contextMenuController.toggleSelectedPathVisibility({ state, stateStore, createHistorySnapshot, endRotateMode, renderList, redraw, recordHistory, showStatus });
   if (action === 'toggle-category-visibility') contextMenuController.toggleSelectedCategoryVisibility({ state, stateStore, createHistorySnapshot, renderList, redraw, recordHistory, showStatus });
   if (action === 'toggle-area') contextMenuController.toggleSelectedArea({ state, measurementModel: window.TakeoffMeasurements, createHistorySnapshot, renderList, redraw, recordHistory, showStatus });
@@ -1730,6 +1736,7 @@ function copySelectedMeasurement() {
 }
 function duplicateSelectedMeasurement() { const selected = state.measurements.find(m => m.id === state.selectedId); if (!selected) { showStatus('Select a measurement before duplicating.', 1800, { force: true }); return false; } const historyBefore = createHistorySnapshot(); const duplicated = measurementCommands.createDuplicateMeasurement({ source: selected, id: Date.now(), existingMeasurements: state.measurements, palette: PALETTE, pageScales: state.pageScales, pxPerInch: scaleForPage(selected.page), pageSize: continuousMeasurements.pageSize(state, selected.page), constrainGeometry: (points, segments) => constrainGeometryToPage(points, segments, selected.page) }); if (!duplicated) return false; const result = measurementWorkflows.appendMeasurementResult({ measurements: state.measurements, measurement: duplicated, selectedId: state.selectedId, selectAppended: true }); stateStore.setMeasurements(state, result.measurements, { selectedId: result.selectedId }); setContinuousCurrentPage(duplicated.page); recordHistory(historyBefore, 'run duplicate'); renderList(); redraw(); showStatus(`Duplicated ${duplicated.name}`); return true; }
 function cutSelectedMeasurement() {
+  if (!measurementLock.canEdit(measurementById(state.selectedId))) { showStatus('Unlock this measurement before cutting.'); return false; }
   const historyBefore = createHistorySnapshot();
   if (!copySelectedMeasurement()) return false;
   deleteMeasurementFromState(state.selectedId);
@@ -1837,14 +1844,14 @@ function applyVertexDrag(m, drag, point) {
 function canRemoveAnchorFromTarget(target) {
   if (!target || target.kind !== 'anchor-hit') return false;
   const m = state.measurements.find(x => x.id === target.measurementId);
-  return measurementCommands.canRemoveAnchorFromMeasurement(m);
+  return measurementLock.canEdit(m) && measurementCommands.canRemoveAnchorFromMeasurement(m);
 }
 
 function addAnchorFromContext() {
   const target = state.contextTarget;
   if (!target || target.kind !== 'path-hit') return false;
   const m = state.measurements.find(x => x.id === target.measurementId);
-  if (!m) return false;
+  if (!measurementLock.canEdit(m)) return false;
   const historyBefore = createHistorySnapshot();
   const labelPoint = currentMeasurementLabelPoint(m);
   if (!measurementCommands.addAnchorToMeasurement(m, continuousMeasurements.localizeTarget(state, m, target))) return false;
@@ -1892,7 +1899,7 @@ function navigateLengthLabelToSidebar(navTarget) { const measurement = measureme
 
 function beginRotateMode(id) {
   const m = state.measurements.find(x => x.id === id);
-  if (!m) return false;
+  if (!measurementLock.canEdit(m)) return false;
   m.rotationFrame = createRotationFrame(m);
   m.rotationAngle = m.rotationFrame?.angle || normalizeDegrees(m.rotationAngle || 0);
   setMode('selection');
@@ -1976,6 +1983,7 @@ function updateRotationPill() {
 function commitRotationInput() {
   const m = state.measurements.find(x => x.id === state.rotateModeId);
   if (!m) return;
+  if (!measurementLock.canEdit(m)) { updateRotationPill(); return; }
   const raw = String(rotationInput.value || '').trim();
   const parsed = raw === '' ? NaN : Number(raw);
   if (!Number.isFinite(parsed)) {
@@ -2287,6 +2295,7 @@ function redraw(previewTo) {
       labelColor: color,
       measurementId: m.id, labelT: m.labelT,
       labelOffset: m.labelOffset, labelNavVisible: state.hoverLabelId === m.id,
+      labelLocked: measurementLock.isLocked(m),
       labelEdit: lengthEditController.canvasLengthEditStateForMeasurement(m),
       ...areaOverlayForMeasurement(m),
     });
