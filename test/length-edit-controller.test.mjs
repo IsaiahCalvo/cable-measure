@@ -233,3 +233,24 @@ test('canvas and sidebar Length edits refuse locked measurements', async () => {
     'status:Unlock this measurement before editing Length.',
   ]);
 });
+
+test('Length commit refuses a measurement locked after editing began', async () => {
+  const { sidebar, lengthEdit } = await loadLengthEditController();
+  const calls = [];
+  const measurement = { id: 9, page: 1, lengthInches: 24 };
+  const state = { selectedId: 9, rotateModeId: null, measurements: [measurement] };
+  const controller = createController({
+    lengthEdit,
+    sidebar,
+    state,
+    calls,
+    resizeMeasurementToLength() {
+      throw new Error('locked length edit must not commit');
+    },
+  });
+
+  measurement.locked = true;
+  assert.equal(controller.commitMeasurementLengthEdit(measurement, '3.00'), false);
+  assert.equal(measurement.lengthInches, 24);
+  assert.deepEqual(calls, ['status:Unlock this measurement before editing Length.']);
+});

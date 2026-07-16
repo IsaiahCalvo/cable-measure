@@ -80,9 +80,13 @@
       return 'single';
     }
 
-    function deleteMeasurement(id, deleteMeasurementResult) {
+    function deleteMeasurement(id, deleteMeasurementResult, { showStatus } = {}) {
       const measurement = state.measurements?.find(item => idMatches(item?.id, id));
-      if (!measurement || !canDelete(measurement)) return false;
+      if (!measurement) return false;
+      if (!canDelete(measurement)) {
+        showStatus?.('Unlock this measurement before deleting.');
+        return false;
+      }
       const remainingSelectedIds = currentIds().filter(selectedId => !idMatches(selectedId, id));
       const result = deleteMeasurementResult({ measurements: state.measurements, selectedId: state.selectedId, deletedId: id });
       const nextSelectedId = result.selectedId != null ? result.selectedId : remainingSelectedIds[0] ?? null;
@@ -91,14 +95,17 @@
       return result.deleted;
     }
 
-    function deleteSelectedMeasurements() {
+    function deleteSelectedMeasurements({ showStatus } = {}) {
       const selectedIds = currentIds();
       if (!selectedIds.length) return false;
       const selected = new Set(selectedIds.map(String));
       const removable = new Set((state.measurements || [])
         .filter(measurement => selected.has(String(measurement.id)) && canDelete(measurement))
         .map(measurement => String(measurement.id)));
-      if (!removable.size) return false;
+      if (!removable.size) {
+        showStatus?.('Unlock this measurement before deleting.');
+        return false;
+      }
       const nextMeasurements = state.measurements.filter(measurement => !removable.has(String(measurement.id)));
       if (nextMeasurements.length === state.measurements.length) {
         set([]);

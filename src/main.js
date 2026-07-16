@@ -7,13 +7,13 @@ import './app/sidebar.js?v=single-page-tabs-1';
 import './app/sidebar-view.js?v=single-page-tabs-1';
 import './app/sidebar-controller.js?v=sidebar-row-selection-1';
 import './app/measurement-lock.js?v=kal-96-lock-1';
-import './app/length-edit-controller.js?v=kal-96-lock-1';
+import './app/length-edit-controller.js?v=kal-96-lock-2';
 import './app/path-templates.js'; import './app/path-style-renderer.js?v=preview-panel-icon-1'; import './app/path-dock.js'; import './app/path-settings.js';
 import './app/path-template-store.js'; import './app/path-template-view.js?v=preview-panel-fit-2';
-import './app/state.js?v=merge-name-counters-1'; import './app/selection-controller.js?v=kal-96-lock-1';
+import './app/state.js?v=merge-name-counters-1'; import './app/selection-controller.js?v=kal-96-lock-2';
 import './app/geometry.js';
 import './app/measurements.js?v=area-fill-1';
-import './app/run-details.js'; import './app/run-detail-modal.js'; import './app/measurement-commands.js?v=kal-96-lock-1';
+import './app/run-details.js'; import './app/run-detail-modal.js'; import './app/measurement-commands.js?v=kal-96-lock-2';
 import './app/measurement-workflows.js'; import './app/unmerge-path-modal.js?v=unmerge-auto-1'; import './app/circle-arc-tool.js'; import './app/tool-mode-menu.js';
 import './app/page-state.js';
 import './app/continuous-scroll.js';
@@ -25,7 +25,7 @@ import './app/pdf-page-cache.js';
 import './app/pdf-engine.js';
 import './app/pdf-detail-tile.js';
 import './app/performance-logger.js'; import './app/performance-controller.js';
-import './app/input-controller.js'; import './app/context-menu-controller.js?v=kal-96-lock-1';
+import './app/input-controller.js'; import './app/context-menu-controller.js?v=kal-96-lock-2';
 import './app/pointer-controller.js';
 import './app/pointer-workflow.js?v=transform-resize-1';
 import './app/document-loader.js';
@@ -1530,7 +1530,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (inputAction.action === 'delete-selection') {
     const historyBefore = createHistorySnapshot();
-    if (selection.deleteSelectedMeasurements()) {
+    if (selection.deleteSelectedMeasurements({ showStatus: showLockedDeletionStatus })) {
       recordHistory(historyBefore, 'run deletion');
       renderList(); redraw();
     }
@@ -1713,7 +1713,8 @@ function cleanMeasurementName(value, m) {
   return measurementCommands.cleanMeasurementName(state.measurements, value, m);
 }
 
-function deleteMeasurementFromState(id) { return selection.deleteMeasurement(id, measurementWorkflows.deleteMeasurementResult); }
+function showLockedDeletionStatus(text) { showStatus(text, 1800, { force: true }); }
+function deleteMeasurementFromState(id) { return selection.deleteMeasurement(id, measurementWorkflows.deleteMeasurementResult, { showStatus: showLockedDeletionStatus }); }
 
 function recomputeMeasurementLength(m) {
   return measurementWorkflows.recomputeMeasurementLength(m, {

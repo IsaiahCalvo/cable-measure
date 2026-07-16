@@ -61,7 +61,7 @@ test('index delegates app startup to one module entrypoint', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
 
-  assert.match(html, /<script type="module" src="\.\/src\/main\.js\?v=kal-96-lock-1"><\/script>/);
+  assert.match(html, /<script type="module" src="\.\/src\/main\.js\?v=kal-96-lock-2"><\/script>/);
   assert.doesNotMatch(html, /cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js/);
   assert.doesNotMatch(html, /<script src="src\/app\/pointer-controller\.js"><\/script>/);
   assert.doesNotMatch(html, /<script>\s*pdfjsLib\.GlobalWorkerOptions/);
@@ -74,9 +74,9 @@ test('index delegates app startup to one module entrypoint', async () => {
   assert.match(main, /import '\.\/app\/sidebar-view\.js\?v=single-page-tabs-1';/);
   assert.match(main, /import '\.\/app\/sidebar-controller\.js\?v=sidebar-row-selection-1';/);
   assert.match(main, /import '\.\/app\/state\.js\?v=merge-name-counters-1';/);
-  assert.match(main, /import '\.\/app\/measurement-commands\.js\?v=kal-96-lock-1';/);
+  assert.match(main, /import '\.\/app\/measurement-commands\.js\?v=kal-96-lock-2';/);
   assert.match(main, /import '\.\/app\/measurements\.js\?v=area-fill-1';/);
-  assert.match(main, /import '\.\/app\/context-menu-controller\.js\?v=kal-96-lock-1';/);
+  assert.match(main, /import '\.\/app\/context-menu-controller\.js\?v=kal-96-lock-2';/);
   assert.match(main, /import '\.\/app\/pointer-workflow\.js\?v=transform-resize-1';/);
   assert.match(main, /import '\.\/app\/svg-renderer\.js\?v=kal-96-lock-1';/);
   assert.match(main, /import '\.\/app\/units\.js\?v=unit-squared-1';/);
