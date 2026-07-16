@@ -4,15 +4,17 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 async function loadController() {
-  const [geometry, measurements, controller] = await Promise.all([
+  const [geometry, measurements, lock, controller] = await Promise.all([
     readFile(new URL('../src/app/geometry.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/app/measurements.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/app/measurement-lock.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/app/context-menu-controller.js', import.meta.url), 'utf8'),
   ]);
   const sandbox = { window: {} };
   vm.createContext(sandbox);
   vm.runInContext(geometry, sandbox, { filename: 'geometry.js' });
   vm.runInContext(measurements, sandbox, { filename: 'measurements.js' });
+  vm.runInContext(lock, sandbox, { filename: 'measurement-lock.js' });
   vm.runInContext(controller, sandbox, { filename: 'context-menu-controller.js' });
   return {
     measurements: sandbox.window.TakeoffMeasurements,
@@ -22,7 +24,7 @@ async function loadController() {
 
 function createContextMenu() {
   const buttons = new Map();
-  for (const action of ['convert-to-line', 'convert-to-freehand', 'continue-path', 'merge-paths', 'unmerge-paths', 'toggle-path-visibility', 'toggle-category-visibility', 'toggle-area']) {
+  for (const action of ['convert-to-line', 'convert-to-freehand', 'continue-path', 'merge-paths', 'unmerge-paths', 'toggle-path-visibility', 'toggle-category-visibility', 'toggle-area', 'toggle-lock']) {
     buttons.set(action, { hidden: false, disabled: false, textContent: '' });
   }
   return {
@@ -94,6 +96,85 @@ test('conversionMenuState exposes only Convert to Line for Freehand measurements
     canMergePaths: false,
     canUnmergePaths: false,
   });
+});
+
+test('conversionMenuState hides geometry actions for locked measurements', async () => {
+  const { controller, measurements } = await loadController();
+
+  assert.deepEqual(plain(controller.conversionMenuState({
+    measurement: {
+      locked: true,
+      shape: { active: 'line' },
+      points: [{ x: 0, y: 0 }, { x: 10, y: 0 }],
+    },
+    measurementModel: measurements,
+    measurementCommands: { continuationEndpointRole: () => 'end' },
+    target: { kind: 'anchor-hit', vertexIndex: 1 },
+  })), {
+    canConvertToLine: false,
+    canConvertToFreehand: false,
+    canContinuePath: false,
+    canMergePaths: false,
+    canUnmergePaths: false,
+  });
+});
+
+test('applyLockMenuState labels the targeted measurement lock state', async () => {
+  const { controller } = await loadController();
+  const menu = createContextMenu();
+
+  assert.deepEqual(plain(controller.applyLockMenuState({ contextMenu: menu, measurement: { locked: true } })), {
+    canToggleLock: true,
+    locked: true,
+  });
+  assert.equal(menu.buttons.get('toggle-lock').hidden, false);
+  assert.equal(menu.buttons.get('toggle-lock').disabled, false);
+  assert.equal(menu.buttons.get('toggle-lock').textContent, 'Unlock');
+
+  assert.deepEqual(plain(controller.applyLockMenuState({ contextMenu: menu, measurement: null })), {
+    canToggleLock: false,
+    locked: false,
+  });
+  assert.equal(menu.buttons.get('toggle-lock').hidden, true);
+  assert.equal(menu.buttons.get('toggle-lock').disabled, true);
+});
+
+test('toggleSelectedMeasurementLock updates the captured context target and records history', async () => {
+  const { controller } = await loadController();
+  const calls = [];
+  const selected = { id: 1, name: 'Run 1' };
+  const target = { id: 2, name: 'Run 2' };
+  const state = { selectedId: 1, rotateModeId: 2, measurements: [selected, target] };
+
+  assert.equal(controller.toggleSelectedMeasurementLock({
+    state,
+    contextTarget: { kind: 'path-hit', measurementId: '2' },
+    measurementById: id => state.measurements.find(item => String(item.id) === String(id)) || null,
+    measurementCommands: {
+      toggleMeasurementLock(measurement) {
+        calls.push(['toggle', measurement.id]);
+        measurement.locked = measurement.locked !== true;
+        return { updated: true, locked: measurement.locked === true };
+      },
+    },
+    createHistorySnapshot: () => ({ before: true }),
+    endRotateMode: () => calls.push(['end-rotate']),
+    renderList: () => calls.push(['render-list']),
+    redraw: () => calls.push(['redraw']),
+    recordHistory: (before, label) => calls.push(['history', before.before, label]),
+    showStatus: text => calls.push(['status', text]),
+  }), true);
+
+  assert.equal(selected.locked, undefined);
+  assert.equal(target.locked, true);
+  assert.deepEqual(calls, [
+    ['toggle', 2],
+    ['end-rotate'],
+    ['render-list'],
+    ['redraw'],
+    ['history', true, 'run lock'],
+    ['status', 'Locked Run 2'],
+  ]);
 });
 
 test('conversionMenuState exposes only Convert to Freehand for active Line measurements', async () => {

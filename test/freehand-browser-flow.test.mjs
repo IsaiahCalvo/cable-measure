@@ -419,3 +419,93 @@ test('canvas length and area labels follow the right-panel unit selector', {
 
   await rm(tempDir, { recursive: true, force: true });
 });
+
+test('context menu lock prevents geometry edits and unlock restores them', {
+  skip: process.env.CI === 'true' ? 'Playwright browser flow is local-only; CI runs static and unit coverage.' : false,
+}, async (t) => {
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright'));
+  } catch (_) {
+    t.skip('Playwright is not available in this environment.');
+    return;
+  }
+
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'takeoff-lock-menu-'));
+  const imagePath = path.join(tempDir, 'plan.png');
+  await writeFile(imagePath, pngBuffer(800, 600));
+
+  await withViteServer(async (baseUrl) => {
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+      await page.goto(baseUrl);
+      await page.locator('#fileInput').setInputFiles(imagePath);
+      await page.waitForFunction(() => !document.body.classList.contains('no-document'));
+      await page.locator('#measureModeToggle').click();
+      await page.locator('.measure-mode-option[data-value="line"]').click();
+      const canvasBox = await page.locator('#baseCanvas').boundingBox();
+      assert.ok(canvasBox, 'draw canvas is visible');
+
+      const start = { x: canvasBox.x + 180, y: canvasBox.y + 180 };
+      const end = { x: canvasBox.x + 420, y: canvasBox.y + 260 };
+      const midpoint = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+      await page.mouse.click(start.x, start.y);
+      await page.mouse.click(end.x, end.y);
+      await page.keyboard.press('Enter');
+      await page.locator('.meas-item').waitFor({ state: 'visible' });
+
+      await page.mouse.click(midpoint.x, midpoint.y, { button: 'right' });
+      const lockAction = page.locator('#contextMenu.show [data-action="toggle-lock"]');
+      await lockAction.waitFor({ state: 'visible' });
+      assert.equal(await lockAction.textContent(), 'Lock');
+      await lockAction.click();
+      await page.locator('#drawSvg .canvas-length-tag-lock-indicator.locked').waitFor({ state: 'attached' });
+      assert.equal(await page.locator('#drawSvg .canvas-length-tag-accent').count(), 0);
+
+      await page.locator('#btn-selection').click();
+      const before = await page.evaluate(() => {
+        const anchors = [...document.querySelectorAll('#drawSvg circle')].map(anchor => ({
+          cx: anchor.getAttribute('cx'),
+          cy: anchor.getAttribute('cy'),
+        }));
+        const label = document.querySelector('#drawSvg .canvas-length-tag')?.getBoundingClientRect();
+        return { anchors, label: label ? { x: label.x, y: label.y, width: label.width, height: label.height } : null };
+      });
+      assert.ok(before.label, 'locked floating label remains visible');
+
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(start.x + 80, start.y + 40);
+      await page.mouse.up();
+      const afterAnchorDrag = await page.evaluate(() => [...document.querySelectorAll('#drawSvg circle')].map(anchor => ({
+        cx: anchor.getAttribute('cx'),
+        cy: anchor.getAttribute('cy'),
+      })));
+      assert.deepEqual(afterAnchorDrag, before.anchors);
+
+      const labelCenter = {
+        x: before.label.x + before.label.width / 2,
+        y: before.label.y + before.label.height / 2,
+      };
+      await page.mouse.move(labelCenter.x, labelCenter.y);
+      await page.mouse.down();
+      await page.mouse.move(labelCenter.x + 50, labelCenter.y - 35);
+      await page.mouse.up();
+      const movedLabel = await page.locator('#drawSvg .canvas-length-tag').boundingBox();
+      assert.ok(movedLabel, 'locked floating label remains visible after drag');
+      assert.ok(Math.abs(movedLabel.x - before.label.x) > 10 || Math.abs(movedLabel.y - before.label.y) > 10);
+
+      await page.mouse.click(midpoint.x, midpoint.y, { button: 'right' });
+      await lockAction.waitFor({ state: 'visible' });
+      assert.equal(await lockAction.textContent(), 'Unlock');
+      await lockAction.click();
+      await page.locator('#drawSvg .canvas-length-tag-lock-indicator.locked').waitFor({ state: 'detached' });
+      await page.locator('#drawSvg .canvas-length-tag-accent').waitFor({ state: 'attached' });
+    } finally {
+      await browser.close();
+    }
+  });
+
+  await rm(tempDir, { recursive: true, force: true });
+});

@@ -4,15 +4,17 @@ import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 
 async function loadLengthEditController() {
-  const [decimalSource, sidebarSource, lengthSource] = await Promise.all([
+  const [decimalSource, sidebarSource, lockSource, lengthSource] = await Promise.all([
     readFile(new URL('../src/app/decimal-input.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/app/sidebar-controller.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/app/measurement-lock.js', import.meta.url), 'utf8'),
     readFile(new URL('../src/app/length-edit-controller.js', import.meta.url), 'utf8'),
   ]);
   const sandbox = { window: {} };
   vm.createContext(sandbox);
   vm.runInContext(decimalSource, sandbox, { filename: 'decimal-input.js' });
   vm.runInContext(sidebarSource, sandbox, { filename: 'sidebar-controller.js' });
+  vm.runInContext(lockSource, sandbox, { filename: 'measurement-lock.js' });
   vm.runInContext(lengthSource, sandbox, { filename: 'length-edit-controller.js' });
   return {
     sidebar: sandbox.window.TakeoffSidebarController,
@@ -202,4 +204,32 @@ test('canvas Length editor uses the shared positive decimal sanitizer and commit
   assert.ok(calls.includes('parse:0.5'));
   assert.ok(calls.includes('history'));
   assert.equal(controller.activeCanvasLengthEditId(), null);
+});
+
+test('canvas and sidebar Length edits refuse locked measurements', async () => {
+  const { sidebar, lengthEdit } = await loadLengthEditController();
+  const calls = [];
+  const events = [];
+  const measurement = { id: 9, page: 1, lengthInches: 24, locked: true };
+  const state = { selectedId: null, rotateModeId: null, measurements: [measurement] };
+  const controller = createController({ lengthEdit, sidebar, state, calls });
+
+  assert.equal(controller.openCanvasLengthEdit({ measurementId: 9 }), false);
+  const input = createFakeInput(events);
+  controller.bindSidebarLengthInput({
+    querySelector(selector) {
+      if (selector === '.length') return input;
+      if (selector === '.length-error') return null;
+      return null;
+    },
+  }, measurement);
+  input.listeners.dblclick({ stopPropagation() { events.push('stop'); } });
+
+  assert.equal(state.selectedId, null);
+  assert.equal(controller.activeCanvasLengthEditId(), null);
+  assert.deepEqual(events, ['stop']);
+  assert.deepEqual(calls, [
+    'status:Unlock this measurement before editing Length.',
+    'status:Unlock this measurement before editing Length.',
+  ]);
 });
