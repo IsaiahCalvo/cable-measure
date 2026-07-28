@@ -176,6 +176,11 @@ header::-webkit-scrollbar { display: none; }
   border-color: var(--line);
   background: var(--panel-2);
 }
+.top-action[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: #526d28;
+  background: var(--accent-soft);
+}
 .left-rail {
   grid-area: rail;
   min-width: 0;

@@ -10,6 +10,7 @@
     unitLabel,
     parseLengthInUnit,
     resizeMeasurementToLength,
+    isCircleMeasurement,
     createHistorySnapshot,
     recordHistory,
     renderList,
@@ -33,6 +34,15 @@
       return true;
     }
 
+    function circleEditDimension(measurement) {
+      if (!isCircleMeasurement?.(measurement)) return null;
+      return measurement.shape?.circleDimension === 'diameter' ? 'diameter' : 'radius';
+    }
+
+    function editLabel(targetDimension = null) {
+      return targetDimension === 'diameter' ? 'Diameter' : targetDimension === 'radius' ? 'Radius' : 'Length';
+    }
+
     function syncCanvasLengthInputWidth(input, value = input?.value) {
       if (!input?.style) return;
       const text = String(value || '');
@@ -43,39 +53,50 @@
       return measurement && measurement.lengthInches != null ? formatLength(measurement.lengthInches) : 'unscaled';
     }
 
+    function measurementCanvasEditValue(measurement) {
+      const dimension = circleEditDimension(measurement);
+      const pxPerInch = scaleForPage(measurement?.page);
+      if (!dimension || !pxPerInch || !Number.isFinite(measurement?.circle?.radius)) {
+        return measurementLengthValue(measurement);
+      }
+      const dimensionPx = measurement.circle.radius * (dimension === 'diameter' ? 2 : 1);
+      return formatLength(dimensionPx / pxPerInch);
+    }
+
     function measurementById(id) {
       return (state.measurements || []).find(item => item.id === id);
     }
 
     function commitMeasurementLengthEdit(measurementOrId, rawValue, options = {}) {
-      const { refresh = true } = options;
+      const { refresh = true, targetDimension = null } = options;
       const measurement = typeof measurementOrId === 'object' ? measurementOrId : measurementById(measurementOrId);
       if (!measurement) return false;
       if (refuseLockedLengthEdit(measurement)) return false;
+      const label = editLabel(targetDimension);
       const pxPerInch = scaleForPage(measurement.page);
       if (!pxPerInch || measurement.lengthInches == null) {
-        showStatus('Set a page scale before editing Length.');
+        showStatus(`Set a page scale before editing ${label}.`);
         return false;
       }
       const targetLengthInches = parseLengthInUnit(rawValue);
       if (targetLengthInches == null) {
-        showStatus('Enter a positive Length.');
+        showStatus(`Enter a positive ${label}.`);
         return false;
       }
       const historyBefore = createHistorySnapshot();
-      if (!resizeMeasurementToLength(measurement, { targetLengthInches, pxPerInch })) {
-        showStatus('Enter a positive Length.');
+      if (!resizeMeasurementToLength(measurement, { targetLengthInches, pxPerInch, targetDimension })) {
+        showStatus(`Enter a positive ${label}.`);
         return false;
       }
       state.selectedId = measurement.id;
       state.selectedIds = [measurement.id];
       if (state.rotateModeId === measurement.id) endRotateMode();
-      recordHistory(historyBefore, 'length edit');
+      recordHistory(historyBefore, `${label.toLowerCase()} edit`);
       if (refresh) {
         renderList();
         redraw();
       }
-      showStatus('Length updated.');
+      showStatus(`${label} updated.`);
       return true;
     }
 
@@ -97,6 +118,7 @@
         active: true,
         value: activeCanvasLengthValue,
         unit: unitLabel ? unitLabel() : '',
+        label: editLabel(circleEditDimension(measurement)),
         invalid: activeCanvasLengthInvalid,
       };
     }
@@ -109,16 +131,18 @@
     function bindActiveCanvasLengthInput(input = activeCanvasLengthInputFromDocument(), options = {}) {
       const measurement = measurementById(activeCanvasLengthEditId);
       if (!measurement || !input) return false;
+      const targetDimension = circleEditDimension(measurement);
+      const label = editLabel(targetDimension);
       canvasLengthInput = input;
       const errorEl = input.parentElement?.querySelector?.('.canvas-length-edit-error') || null;
       canvasLengthEditor = sidebarController.createEditableLengthInput({
         input,
         errorEl,
-        currentValue: () => activeCanvasLengthValue || measurementLengthValue(measurementById(activeCanvasLengthEditId)),
+        currentValue: () => activeCanvasLengthValue || measurementCanvasEditValue(measurementById(activeCanvasLengthEditId)),
         commit: value => {
           activeCanvasLengthValue = value;
           const editId = activeCanvasLengthEditId;
-          const accepted = commitMeasurementLengthEdit(editId, value, { refresh: false });
+          const accepted = commitMeasurementLengthEdit(editId, value, { refresh: false, targetDimension });
           if (!accepted) {
             activeCanvasLengthInvalid = true;
             return false;
@@ -157,7 +181,7 @@
         input.setAttribute?.('aria-invalid', 'true');
         if (errorEl) {
           errorEl.hidden = false;
-          errorEl.textContent = 'Enter a positive Length.';
+          errorEl.textContent = `Enter a positive ${label}.`;
           if (errorEl.id) input.setAttribute?.('aria-describedby', errorEl.id);
         }
       }
@@ -170,7 +194,7 @@
       if (!measurement) return false;
       if (refuseLockedLengthEdit(measurement)) return false;
       if (!scaleForPage(measurement.page) || measurement.lengthInches == null) {
-        showStatus('Set a page scale before editing Length.');
+        showStatus(`Set a page scale before editing ${editLabel(circleEditDimension(measurement))}.`);
         return false;
       }
       finishPointerDrag();
@@ -179,7 +203,7 @@
       state.selectedId = measurement.id;
       state.selectedIds = [measurement.id];
       activeCanvasLengthEditId = measurement.id;
-      activeCanvasLengthValue = measurementLengthValue(measurement);
+      activeCanvasLengthValue = measurementCanvasEditValue(measurement);
       activeCanvasLengthInvalid = false;
       canvasLengthEditor = null;
       canvasLengthInput = null;

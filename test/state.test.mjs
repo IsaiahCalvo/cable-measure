@@ -45,6 +45,7 @@ test('createInitialState returns fresh mutable collections and current defaults'
   assert.equal(b.circleDrawMode, 'circle-radius');
   assert.equal(b.arcDrawMode, 'arc-3p');
   assert.equal(b.circleArcDraft, null);
+  assert.equal(b.measurementLabelsVisible, true);
   assert.equal(b.unit, 'ft');
   assert.deepEqual(plain(b.pageScaleReferences), {});
   assert.equal('pdfEngineChoice' in b, false);
@@ -230,6 +231,7 @@ test('restoreDocumentState applies saved document fields and clears transient ed
       'category:path-fallback': { hidden: false },
       'category:ignored': 'bad value',
     },
+    measurementLabelsVisible: false,
     pageCache: [[3, { page: 3 }]],
     pathTemplates: [{
       id: 'doc-template',
@@ -282,6 +284,7 @@ test('restoreDocumentState applies saved document fields and clears transient ed
     'category:low-voltage': false,
     'category:path-fallback': true,
   });
+  assert.equal(state.measurementLabelsVisible, false);
   assert.equal(state.pageCache.get(3).page, 3);
   assert.deepEqual(plain(state.undoStack), []);
   assert.deepEqual(plain(state.redoStack), []);

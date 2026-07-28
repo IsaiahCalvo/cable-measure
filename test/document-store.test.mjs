@@ -57,6 +57,7 @@ test('createDocumentSnapshot captures persisted document state only when a docum
     collapsedPageGroups: { 2: true },
     continuousScrollPreferences: { '1,2,3': true },
     pathCategoryVisibility: { 'category:low-voltage': false },
+    measurementLabelsVisible: false,
     pageCache: new Map([[2, { page: 2 }]]),
   };
 
@@ -84,6 +85,7 @@ test('createDocumentSnapshot captures persisted document state only when a docum
     videos: [],
   });
   assert.deepEqual(plain(snapshot.pathCategoryVisibility), { 'category:low-voltage': false });
+  assert.equal(snapshot.measurementLabelsVisible, false);
   assert.equal(snapshot.pageCache.get(2).page, 2);
   assert.equal(store.createDocumentSnapshot({ activeDocId: 'doc-2', pdf: null, imageBitmap: null }), null);
 });

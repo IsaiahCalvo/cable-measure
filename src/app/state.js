@@ -221,6 +221,7 @@
       continuousPageLayout: null,
       cachedContinuousPageLayout: null,
       pathCategoryVisibility: {},
+      measurementLabelsVisible: true,
       imageBitmap: null,
       minPdfRenderScale: 2,
       maxPdfRenderScale: 12,
@@ -306,6 +307,7 @@
     state.continuousPageLayout = null;
     state.cachedContinuousPageLayout = null;
     state.pathCategoryVisibility = {};
+    state.measurementLabelsVisible = true;
     state.imageBitmap = null;
     state.baseW = 0;
     state.baseH = 0;
@@ -349,6 +351,7 @@
     state.continuousPageLayout = null;
     state.cachedContinuousPageLayout = null;
     state.pathCategoryVisibility = normalizePathCategoryVisibility(doc.pathCategoryVisibility);
+    state.measurementLabelsVisible = doc.measurementLabelsVisible !== false;
     state.imageBitmap = doc.imageBitmap || null;
     state.baseW = doc.baseW || 0;
     state.baseH = doc.baseH || 0;

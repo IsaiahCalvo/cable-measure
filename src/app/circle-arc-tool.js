@@ -92,6 +92,41 @@
   }
 
   function createTool(deps) {
+    function isTypedDimensionDraft(draft = deps.state.circleArcDraft) {
+      return !!(
+        draft
+        && (draft.mode === 'circle-radius' || draft.mode === 'circle-diameter')
+        && draft.points?.length === 1
+      );
+    }
+
+    function typedDimensionName(draft) {
+      return draft?.mode === 'circle-diameter' ? 'diameter' : 'radius';
+    }
+
+    function typedDimensionPreviewPoint(draft) {
+      if (!isTypedDimensionDraft(draft) || !draft.dimensionInput) return null;
+      const dimensionInches = deps.parseLengthInUnit(draft.dimensionInput);
+      const pxPerInch = deps.scaleForPage(draft.page);
+      if (!(dimensionInches > 0) || !(pxPerInch > 0)) return null;
+      const center = draft.points[0];
+      const cursor = draft.previewPoint;
+      const dx = cursor?.x - center.x;
+      const dy = cursor?.y - center.y;
+      const cursorDistance = Math.hypot(dx || 0, dy || 0);
+      const ux = cursorDistance > 0 ? dx / cursorDistance : 1;
+      const uy = cursorDistance > 0 ? dy / cursorDistance : 0;
+      const dimensionPx = dimensionInches * pxPerInch;
+      return {
+        x: center.x + ux * dimensionPx,
+        y: center.y + uy * dimensionPx,
+      };
+    }
+
+    function effectiveDraftPreviewPoint(draft) {
+      return typedDimensionPreviewPoint(draft) || draft?.previewPoint || null;
+    }
+
     function formatLengthPxForPage(px, page) {
       return deps.scaleForPage(page)
         ? `${deps.formatLen(deps.pxToInches(px, page))} ${deps.unitLabel()}`
@@ -102,11 +137,11 @@
       return formatLengthPxForPage(px, page) || `${Math.round(px)} px`;
     }
 
-    function circleLabelForMetrics(metrics, page) {
+    function circleLabelForMetrics(metrics, page, dimension = 'radius') {
       if (!metrics) return 'no scale';
-      const circumference = formatLengthPxForPage(metrics.circumferencePx, page);
-      const radius = formatLengthPxForPage(metrics.radiusPx, page);
-      return circumference && radius ? `C ${circumference} | R ${radius}` : 'no scale';
+      const isDiameter = dimension === 'diameter';
+      const value = formatLengthPxForPage(isDiameter ? metrics.diameterPx : metrics.radiusPx, page);
+      return value ? `${isDiameter ? 'D' : 'R'} ${value}` : 'no scale';
     }
 
     function arcLabelForMetrics(metrics, page) {
@@ -117,7 +152,13 @@
     }
 
     function measurementCanvasLabel(measurement) {
-      if (measurements.isCircleMeasurement(measurement)) return circleLabelForMetrics(measurements.circleMeasurementMetrics(measurement), measurement.page);
+      if (measurements.isCircleMeasurement(measurement)) {
+        return circleLabelForMetrics(
+          measurements.circleMeasurementMetrics(measurement),
+          measurement.page,
+          measurement.shape?.circleDimension,
+        );
+      }
       if (measurements.isArcMeasurement(measurement)) return arcLabelForMetrics(measurements.arcMeasurementMetrics(measurement), measurement.page);
       return measurement.lengthInches != null ? `${deps.formatLen(measurement.lengthInches)} ${deps.unitLabel()}` : 'no scale';
     }
@@ -128,7 +169,7 @@
           radiusPx: geometryInfo.circle.radius,
           diameterPx: geometryInfo.circle.radius * 2,
           circumferencePx: geometry.circleCircumferencePx(geometryInfo.circle),
-        }, page);
+        }, page, geometryInfo.circleDimension);
       }
       if (geometryInfo?.kind === 'arc' && geometryInfo.arc) {
         return arcLabelForMetrics({
@@ -141,10 +182,15 @@
       return null;
     }
 
-    function draftPromptMetric(page, geometryInfo) {
+    function draftPromptMetric(page, geometryInfo, draft = null) {
+      if (isTypedDimensionDraft(draft) && draft.dimensionInput) {
+        const prefix = draft.mode === 'circle-diameter' ? 'D' : 'R';
+        return `${prefix} ${draft.dimensionInput} ${deps.unitLabel()} · Enter to set`;
+      }
       if (geometryInfo?.kind === 'circle' && geometryInfo.circle) {
         const radius = geometryInfo.circle.radius;
-        return `R ${formatPromptLengthPx(radius, page)} | D ${formatPromptLengthPx(radius * 2, page)}`;
+        const isDiameter = geometryInfo.circleDimension === 'diameter';
+        return `${isDiameter ? 'D' : 'R'} ${formatPromptLengthPx(isDiameter ? radius * 2 : radius, page)}`;
       }
       if (geometryInfo?.kind === 'arc' && geometryInfo.arc) {
         return `Angle ${geometry.arcAngleDegrees(geometryInfo.arc).toFixed(1)} deg | ${geometry.arcAngleRadians(geometryInfo.arc).toFixed(3)} rad`;
@@ -158,15 +204,19 @@
       const mode = draft?.mode || activeMode || deps.state.drawMode;
       if (!isDrawMode(mode)) return null;
       const page = draft?.page || deps.currentPage();
-      const geometryInfo = draft ? draftGeometry(draft, draft.previewPoint || null) : null;
-      return promptModel({ mode, draft, metricText: draftPromptMetric(page, geometryInfo) });
+      const geometryInfo = draft ? draftGeometry(draft, effectiveDraftPreviewPoint(draft)) : null;
+      const model = promptModel({ mode, draft, metricText: draftPromptMetric(page, geometryInfo, draft) });
+      if (model && isTypedDimensionDraft(draft) && draft.dimensionInput) {
+        model.step = `Type ${typedDimensionName(draft)} · Enter to set`;
+      }
+      return model;
     }
 
     function drawDraft() {
       const draft = deps.state.circleArcDraft;
       if (!draft) return;
       const page = draft.page || deps.currentPage();
-      const previewPoint = draft.previewPoint || null;
+      const previewPoint = effectiveDraftPreviewPoint(draft);
       const anchors = deps.continuousMeasurements.stackPointsForPage(deps.state, page, draftPoints(draft, previewPoint));
       const geometryInfo = draftGeometry(draft, previewPoint);
       const opts = {
@@ -174,7 +224,7 @@
         width: 2,
         dashed: true,
         dots: false,
-        label: draftLabel(page, geometryInfo),
+        label: deps.state.measurementLabelsVisible === false ? null : draftLabel(page, geometryInfo),
         labelColor: '#b6ff3c',
         anchorPoints: anchors,
       };
@@ -191,6 +241,32 @@
       draft.previewPoint = resolved.point || raw;
       deps.redraw();
       return true;
+    }
+
+    function handleDimensionInputKey(event) {
+      const draft = deps.state.circleArcDraft;
+      if (!isTypedDimensionDraft(draft) || event.ctrlKey || event.metaKey || event.altKey) return false;
+      const key = String(event.key || '');
+      if ((key >= '0' && key <= '9') || key === '.') {
+        draft.dimensionInput = deps.sanitizeDimensionInput(`${draft.dimensionInput || ''}${key}`);
+        deps.redraw();
+        return true;
+      }
+      if (key === 'Backspace' && draft.dimensionInput) {
+        draft.dimensionInput = draft.dimensionInput.slice(0, -1);
+        deps.redraw();
+        return true;
+      }
+      if (key !== 'Enter' || !draft.dimensionInput) return false;
+      const point = typedDimensionPreviewPoint(draft);
+      if (!point) {
+        const name = typedDimensionName(draft);
+        deps.showStatus(`Set a page scale and enter a positive ${name}.`, 2200, { force: true });
+        return true;
+      }
+      draft.points.push(point);
+      draft.previewPoint = null;
+      return finishMeasurement() || true;
     }
 
     function finishMeasurement() {
@@ -273,6 +349,7 @@
       draftPromptModel,
       drawDraft,
       updatePreviewFromCursor,
+      handleDimensionInputKey,
       finishMeasurement,
       handleMeasureClick,
     };

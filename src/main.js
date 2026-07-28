@@ -1,20 +1,13 @@
-import * as pdfjsLib from 'pdfjs-dist/build/pdf.js';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url';
-import './export-utils.js';
+import * as pdfjsLib from 'pdfjs-dist/build/pdf.js'; import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url'; import './export-utils.js';
 import './calibration-utils.js?v=scale-reference-1'; import './app/decimal-input.js';
-import './app/path-aggregation.js';
-import './app/sidebar.js?v=single-page-tabs-1';
-import './app/sidebar-view.js?v=single-page-tabs-1';
-import './app/sidebar-controller.js?v=sidebar-row-selection-1';
-import './app/measurement-lock.js?v=kal-96-lock-1';
-import './app/length-edit-controller.js?v=kal-96-lock-2';
+import './app/path-aggregation.js'; import './app/sidebar.js?v=single-page-tabs-1'; import './app/sidebar-view.js?v=single-page-tabs-1'; import './app/sidebar-controller.js?v=sidebar-row-selection-1'; import './app/measurement-lock.js?v=kal-96-lock-1'; import './app/length-edit-controller.js?v=kal-96-lock-2';
 import './app/path-templates.js'; import './app/path-style-renderer.js?v=preview-panel-icon-1'; import './app/path-dock.js'; import './app/path-settings.js';
 import './app/path-template-store.js'; import './app/path-template-view.js?v=preview-panel-fit-2';
 import './app/state.js?v=merge-name-counters-1'; import './app/selection-controller.js?v=kal-96-lock-2';
 import './app/geometry.js';
 import './app/measurements.js?v=area-fill-1';
 import './app/run-details.js'; import './app/run-detail-modal.js'; import './app/measurement-commands.js?v=kal-96-lock-2';
-import './app/measurement-workflows.js'; import './app/unmerge-path-modal.js?v=unmerge-auto-1'; import './app/circle-arc-tool.js'; import './app/tool-mode-menu.js';
+import './app/measurement-workflows.js'; import './app/line-dimension-input.js'; import './app/unmerge-path-modal.js?v=unmerge-auto-1'; import './app/circle-arc-tool.js'; import './app/tool-mode-menu.js';
 import './app/page-state.js';
 import './app/continuous-scroll.js';
 import './app/continuous-renderer.js?v=shell-layout-1'; import './app/continuous-prewarm.js';
@@ -175,6 +168,7 @@ const draftPromptEl = $('draftPrompt');
 const measList = $('measList'), pathDockRoot = $('pathDockRoot');
 const toolTip = $('toolTip'), contextMenu = $('contextMenu');
 const rotationPill = $('rotationPill'), rotationInput = $('rotationInput');
+const measurementLabelsToggle = $('measurementLabelsToggle');
 const undoButton = $('undoButton'), redoButton = $('redoButton');
 const exportWrap = $('exportWrap');
 
@@ -268,6 +262,7 @@ function redoHistory() {
 function clearHistory() { window.TakeoffHistory.clearHistory(state); updateHistoryButtons(); }
 
 function updateHistoryButtons() { undoButton.disabled = state.undoStack.length === 0; redoButton.disabled = state.redoStack.length === 0; }
+function updateMeasurementLabelsButton() { const visible = state.measurementLabelsVisible !== false, label = visible ? 'Hide measurement labels' : 'Show measurement labels'; measurementLabelsToggle.setAttribute('aria-pressed', visible ? 'true' : 'false'); measurementLabelsToggle.setAttribute('aria-label', label); measurementLabelsToggle.title = label; }
 
 function renderDocumentTabs() {
   const tabs = $('docTabs');
@@ -310,6 +305,7 @@ function renderImageToBaseCanvas(image) {
 async function restoreDocument(doc) {
   stateStore.restoreDocumentState(state, doc);
   updateHistoryButtons();
+  updateMeasurementLabelsButton();
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === state.sidebarTab));
   $('totalHeading').textContent = state.sidebarTab === 'all' ? 'Grand Total' : state.sidebarTab === 'categories' ? 'Categories Total' : 'This Page Total';
   updatePerformanceLogContext();
@@ -517,13 +513,15 @@ const lengthEditController = window.TakeoffLengthEditController.createLengthEdit
   state, sidebarController, scaleForPage, formatLength: formatLen, unitLabel: () => unitModel.unitLabel(state.unit),
   parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit),
   resizeMeasurementToLength: (measurement, options) => measurementCommands.resizeMeasurementToLength(measurement, options),
+  isCircleMeasurement,
   createHistorySnapshot, recordHistory, renderList, redraw, showStatus, syncSidebarSelection,
   finishPointerDrag, clearActiveFitMode, setSelectionMode: () => setMode('selection'), endRotateMode,
 });
-const circleArcTool = window.TakeoffCircleArcTool.createTool({ state, measurementCommands, measurementWorkflows, continuousMeasurements, palette: PALETTE, currentPage, scaleForPage, pxToInches, formatLen, unitLabel: () => unitModel.unitLabel(state.unit), activePathForNewRun, allocateRunName: () => stateStore.allocateRunName(state), allocateMeasurementPanelOrder: () => stateStore.allocateMeasurementPanelOrder(state), createHistorySnapshot, recordHistory, renderList, redraw, showStatus, focusMeasurementName, placementPointInfo, setContinuousCurrentPage, snapPointOnPage, drawCircle, drawArc, drawEndpointAnchors, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState) });
+const circleArcTool = window.TakeoffCircleArcTool.createTool({ state, measurementCommands, measurementWorkflows, continuousMeasurements, palette: PALETTE, currentPage, scaleForPage, pxToInches, formatLen, parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit), sanitizeDimensionInput: value => window.TakeoffDecimalInput.sanitizePositiveDecimalInput(value), unitLabel: () => unitModel.unitLabel(state.unit), activePathForNewRun, allocateRunName: () => stateStore.allocateRunName(state), allocateMeasurementPanelOrder: () => stateStore.allocateMeasurementPanelOrder(state), createHistorySnapshot, recordHistory, renderList, redraw, showStatus, focusMeasurementName, placementPointInfo, setContinuousCurrentPage, snapPointOnPage, drawCircle, drawArc, drawEndpointAnchors, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState) });
+const lineDimensionInput = window.TakeoffLineDimensionInput.createController({ state, scaleForPage, parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit), sanitizeDimensionInput: value => window.TakeoffDecimalInput.sanitizePositiveDecimalInput(value), unitLabel: () => unitModel.unitLabel(state.unit), cursorPoint: getLineDirectionCursor, finishMeasurement, redraw, showStatus });
 
 function updateDraftPrompt() {
-  const model = circleArcTool.draftPromptModel(state.drawMode);
+  const model = circleArcTool.draftPromptModel(state.drawMode) || lineDimensionInput.promptModel();
   if (!model || !state.baseW || !state.cursorImg) { draftPromptEl.hidden = true; return; }
   const screen = imageToScreen(state.cursorImg.x, state.cursorImg.y), stageRect = stage.getBoundingClientRect();
   const w = 280, h = model.metricText ? 76 : 56;
@@ -655,6 +653,12 @@ $('emptyUploadButton').addEventListener('click', () => {
 });
 undoButton.addEventListener('click', undoHistory);
 redoButton.addEventListener('click', redoHistory);
+measurementLabelsToggle.addEventListener('click', () => {
+  state.measurementLabelsVisible = state.measurementLabelsVisible === false;
+  updateMeasurementLabelsButton();
+  redrawActivePreview();
+  saveActiveDocument();
+});
 stage.addEventListener('dragover', (e) => {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
@@ -719,6 +723,7 @@ function resetDocState() {
   empty.style.display = 'flex';
   stateStore.resetDocumentState(state);
   updateHistoryButtons();
+  updateMeasurementLabelsButton();
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'page'));
   $('totalHeading').textContent = 'This Page Total';
   updateScaleLabel();
@@ -1355,6 +1360,7 @@ stage.addEventListener('mousemove', (e) => {
     // live preview (snapped to 45° when Shift is held)
     const preview = getEffectiveCursor();
     redraw(preview);
+    updateDraftPrompt();
   }
 
   if (state.mode === 'erase' || state.mode === 'selection') {
@@ -1477,6 +1483,16 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') pathSettingsModal.close();
     e.stopPropagation();
     if (e.key === 'Escape') e.preventDefault();
+    return;
+  }
+  if (!isTextEntryTarget(e.target) && circleArcTool.handleDimensionInputKey(e)) {
+    updateDraftPrompt();
+    e.preventDefault();
+    return;
+  }
+  if (!isTextEntryTarget(e.target) && lineDimensionInput.handleKey(e)) {
+    updateDraftPrompt();
+    e.preventDefault();
     return;
   }
   const inputAction = inputController.describeKeyDown(e, currentInputState(e.target));
@@ -1699,7 +1715,7 @@ function snapAngle(from, to, page = currentPage()) {
   };
 }
 
-function getEffectiveCursor() {
+function getLineDirectionCursor() {
   if (!state.inProgress || !state.cursorImg) return state.cursorImg;
   const page = state.inProgress.page || currentPage();
   const points = state.inProgress.points || [];
@@ -1708,6 +1724,7 @@ function getEffectiveCursor() {
   const info = placementPointInfo(state.cursorImg, { page, previous, shiftKey: state.shiftHeld, excludeMeasurementIds });
   return info?.point || continuousMeasurements.localPointForPage(state, page, state.cursorImg);
 }
+function getEffectiveCursor() { return lineDimensionInput.effectivePreviewPoint(getLineDirectionCursor()); }
 
 function cleanMeasurementName(value, m) {
   return measurementCommands.cleanMeasurementName(state.measurements, value, m);
@@ -2292,13 +2309,13 @@ function redraw(previewTo) {
       dots: true,
       emphasizeDots: isSelected,
       glow: isSelected || isSelHover,
-      label: circleArcTool.measurementCanvasLabel(m),
+      label: state.measurementLabelsVisible === false ? null : circleArcTool.measurementCanvasLabel(m),
       labelColor: color,
       measurementId: m.id, labelT: m.labelT,
       labelOffset: m.labelOffset, labelNavVisible: state.hoverLabelId === m.id,
       labelLocked: measurementLock.isLocked(m),
       labelEdit: lengthEditController.canvasLengthEditStateForMeasurement(m),
-      ...areaOverlayForMeasurement(m),
+      ...(state.measurementLabelsVisible === false ? {} : areaOverlayForMeasurement(m)),
     });
   }
 
@@ -2318,7 +2335,7 @@ function redraw(previewTo) {
       dashed: true,
       dots: true,
       labelColor: isCalib ? '#ffb13c' : '#b6ff3c',
-      label: !isCalib && scaleForPage(page)
+      label: state.measurementLabelsVisible !== false && !isCalib && scaleForPage(page)
         ? `${formatLen(pxToInches(polylineLengthPx(pts), page))} ${unitModel.unitLabel(state.unit)}`
         : null,
     });
@@ -2330,7 +2347,9 @@ function redraw(previewTo) {
     const livePx = state.freehandDraft.previewSegments?.length
       ? state.freehandDraft.previewSegments.reduce((sum, seg) => sum + cubicLengthPx(seg), 0)
       : polylineLengthPx(raw);
-    const liveLabel = scaleForPage(page) ? `${formatLen(pxToInches(livePx, page))} ${unitModel.unitLabel(state.unit)}` : 'no scale';
+    const liveLabel = state.measurementLabelsVisible === false
+      ? null
+      : scaleForPage(page) ? `${formatLen(pxToInches(livePx, page))} ${unitModel.unitLabel(state.unit)}` : 'no scale';
     const drawRaw = continuousMeasurements.stackPointsForPage(state, page, raw);
     const drawAnchors = continuousMeasurements.stackPointsForPage(state, page, state.freehandDraft.anchorPoints?.length ? state.freehandDraft.anchorPoints : raw);
     const drawSegments = continuousMeasurements.stackSegmentsForPage(state, page, state.freehandDraft.previewSegments);

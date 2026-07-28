@@ -574,7 +574,7 @@
           type: 'text',
           inputmode: 'decimal',
           autocomplete: 'off',
-          'aria-label': 'Length',
+          'aria-label': labelEdit.label || 'Length',
           value: labelEdit.value,
         });
         const unit = htmlNode('span', {

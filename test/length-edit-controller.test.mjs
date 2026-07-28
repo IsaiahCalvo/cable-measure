@@ -80,6 +80,7 @@ function createController({
   calls,
   parseLengthInUnit = value => (Number(value) > 0 ? 12 : null),
   resizeMeasurementToLength = () => true,
+  isCircleMeasurement,
 } = {}) {
   return lengthEdit.createLengthEditController({
     state,
@@ -89,6 +90,7 @@ function createController({
     unitLabel: () => 'ft',
     parseLengthInUnit,
     resizeMeasurementToLength,
+    isCircleMeasurement,
     createHistorySnapshot: () => ({}),
     recordHistory: () => calls.push('history'),
     renderList: () => calls.push('renderList'),
@@ -253,4 +255,42 @@ test('Length commit refuses a measurement locked after editing began', async () 
   assert.equal(controller.commitMeasurementLengthEdit(measurement, '3.00'), false);
   assert.equal(measurement.lengthInches, 24);
   assert.deepEqual(calls, ['status:Unlock this measurement before editing Length.']);
+});
+
+test('canvas circle editor uses and commits the drawn radius or diameter', async () => {
+  const { sidebar, lengthEdit } = await loadLengthEditController();
+  for (const [dimension, expectedValue] of [['radius', '1.00'], ['diameter', '2.00']]) {
+    const calls = [];
+    const resizeCalls = [];
+    const measurement = {
+      id: dimension,
+      page: 1,
+      lengthInches: Math.PI * 24,
+      circle: { center: { x: 0, y: 0 }, radius: 120 },
+      shape: { active: 'circle', circleDimension: dimension },
+    };
+    const controller = createController({
+      lengthEdit,
+      sidebar,
+      state: { selectedId: null, rotateModeId: null, measurements: [measurement] },
+      calls,
+      isCircleMeasurement: item => item?.shape?.active === 'circle',
+      resizeMeasurementToLength: (item, options) => {
+        resizeCalls.push({ item, options });
+        return true;
+      },
+    });
+    const input = createFakeInput([]);
+
+    assert.equal(controller.openCanvasLengthEdit({ measurementId: dimension }), true);
+    assert.equal(controller.canvasLengthEditStateForMeasurement(measurement).value, expectedValue);
+    assert.equal(controller.canvasLengthEditStateForMeasurement(measurement).label, dimension === 'radius' ? 'Radius' : 'Diameter');
+    controller.bindActiveCanvasLengthInput(input, { focus: true });
+    input.value = '3';
+    input.listeners.keydown({ key: 'Enter', stopPropagation() {}, preventDefault() {} });
+
+    assert.equal(resizeCalls.length, 1);
+    assert.equal(resizeCalls[0].options.targetDimension, dimension);
+    assert.equal(resizeCalls[0].options.targetLengthInches, 12);
+  }
 });

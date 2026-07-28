@@ -304,6 +304,11 @@ test('semantic circle handles preserve radius or diameter editing intent', async
   assert.equal(diameterCircle.circle.radius, 10);
   assert.deepEqual(plain(diameterCircle.points), [{ x: 10, y: 10 }, { x: 30, y: 10 }]);
 
+  assert.equal(commands.resizeMeasurementToLength(radiusCircle, { targetLengthInches: 20, pxPerInch: 1, targetDimension: 'radius' }), true);
+  assert.equal(radiusCircle.circle.radius, 20);
+  assert.equal(commands.resizeMeasurementToLength(diameterCircle, { targetLengthInches: 20, pxPerInch: 1, targetDimension: 'diameter' }), true);
+  assert.equal(diameterCircle.circle.radius, 10);
+
   assert.equal(commands.applyVertexDrag(radiusCircle, { kind: 'line-anchor', vertexIndex: 1 }, { x: 10, y: 24 }), true);
   assert.equal(radiusCircle.circle.radius, 14);
   assert.deepEqual(plain(radiusCircle.points), [{ x: 10, y: 10 }, { x: 10, y: 24 }]);

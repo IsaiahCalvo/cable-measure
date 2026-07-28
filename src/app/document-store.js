@@ -62,6 +62,7 @@
       continuousScrollMode: !!state.continuousScrollMode,
       continuousScrollPreferences: { ...(state.continuousScrollPreferences || {}) },
       pathCategoryVisibility: normalizePathCategoryVisibility(state.pathCategoryVisibility),
+      measurementLabelsVisible: state.measurementLabelsVisible !== false,
       imageBitmap: state.imageBitmap,
       baseW: state.baseW,
       baseH: state.baseH,

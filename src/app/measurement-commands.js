@@ -1394,12 +1394,19 @@
     return finalizeMeasurementGeometry(measurement, { pxPerInch, preservedLabelPoint });
   }
 
-  function resizeMeasurementToLength(measurement, { targetLengthInches, pxPerInch } = {}) {
+  function resizeMeasurementToLength(measurement, { targetLengthInches, pxPerInch, targetDimension = null } = {}) {
     const targetInches = Number(targetLengthInches);
     if (!measurement || !Number.isFinite(targetInches) || targetInches <= 0) return false;
     if (!Number.isFinite(pxPerInch) || pxPerInch <= 0) return false;
     const currentLengthPx = measurementModel.measurementLengthPx(measurement);
-    const targetLengthPx = targetInches * pxPerInch;
+    const circleDimension = measurementModel.isCircleMeasurement?.(measurement)
+      ? (targetDimension === 'diameter' ? 'diameter' : targetDimension === 'radius' ? 'radius' : null)
+      : null;
+    const targetLengthPx = targetInches * pxPerInch * (
+      circleDimension === 'radius' ? Math.PI * 2
+        : circleDimension === 'diameter' ? Math.PI
+          : 1
+    );
     if (!Number.isFinite(currentLengthPx) || currentLengthPx <= 0) return false;
     if (!Number.isFinite(targetLengthPx) || targetLengthPx <= 0) return false;
     const startAnchor = measurementStartAnchor(measurement);
