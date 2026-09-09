@@ -32,6 +32,11 @@ import './app/history.js?v=merge-name-counters-1';
 import './app/units.js?v=unit-squared-1';
 import './app/tooltip-controller.js';
 import './app/average-qa-fixture.js';
+import './app/polar-lock.js';
+import './app/takeoff-quantities.js';
+import './app/scale-check.js';
+import './app/workspace-store.js';
+import './app/takeoff-session.js';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 // ------- State -------
 const ONBOARDING_STATUS_KEY = 'cableRunStatusSeen';
@@ -57,9 +62,11 @@ const continuousPrewarm = window.TakeoffContinuousPrewarm;
 const continuousMeasurements = window.TakeoffContinuousMeasurements;
 const unitModel = window.TakeoffUnits, runDetailModalModel = window.TakeoffRunDetailModal;
 const tooltipController = window.TakeoffTooltipController;
+const polarLock = window.TakeoffPolarLock;
 const pdfEngine = window.TakeoffPdfEngine;
 const performanceLogger = window.TakeoffPerformanceLogger.createPerformanceLogger();
 const state = stateStore.createInitialState({ pathTemplateState: pathTemplateStore.load() });
+const takeoffSession = window.TakeoffSession.createTakeoffSession({ state });
 pathTemplateStore.save(state);
 performanceLogger.startFrameSampling(); window.TakeoffPerformanceLog = performanceLogger;
 const {
@@ -137,7 +144,7 @@ async function exitContinuousScrollIfNeeded({ eligibility = continuousEligibilit
   saveActiveDocument(); return true;
 }
 function scheduleContinuousEligibilityCheck(options) { Promise.resolve().then(() => exitContinuousScrollIfNeeded(options)); }
-function recomputeLengthsForPage(p) { recomputePageLengths(state.measurements, state.pageScales, p, measurementLengthPx); }
+function recomputeLengthsForPage(p) { recomputePageLengths(state.measurements, state.pageScales, p, measurementLengthPx, measurementAreaPx); }
 function pageBoxForViewportAnchor(page = state.pdfPage) { return state.continuousScrollMode && state.continuousPageLayout ? continuousRenderer.pageBoxForPage(state.continuousPageLayout, page) : { x: 0, y: 0, width: state.baseW, height: state.baseH }; }
 function constrainViewportPan() { const rect = stage.getBoundingClientRect(), box = pageBoxForViewportAnchor(state.pdfPage); const pan = viewerModel.constrainPanToBounds({ panX: state.panX, panY: state.panY, zoom: state.zoom, stageWidth: rect.width, stageHeight: rect.height, baseWidth: state.baseW, baseHeight: state.baseH, focusWidth: box?.width, focusHeight: box?.height, margin: VIEWPORT_BOUND_MARGIN }); state.panX = pan.panX; state.panY = pan.panY; }
 function captureViewportAnchor(page = state.pdfPage) { const rect = stage.getBoundingClientRect(); const anchor = viewerModel.pageAnchorAtScreenPoint({ screenX: rect.width / 2, screenY: rect.height / 2, panX: state.panX, panY: state.panY, zoom: state.zoom, pageBox: pageBoxForViewportAnchor(page), baseWidth: state.baseW, baseHeight: state.baseH }); return anchor ? { ...anchor, page } : null; }
@@ -216,6 +223,7 @@ function saveActiveDocument(nameOverride = null) {
   const doc = documentStore.saveDocumentSnapshot(state, nameOverride);
   if (!doc) return;
   renderDocumentTabs();
+  takeoffSession.persist(state);
 }
 
 function createHistorySnapshot() { return window.TakeoffHistory.createHistorySnapshot(state); }
@@ -517,7 +525,7 @@ const lengthEditController = window.TakeoffLengthEditController.createLengthEdit
   createHistorySnapshot, recordHistory, renderList, redraw, showStatus, syncSidebarSelection,
   finishPointerDrag, clearActiveFitMode, setSelectionMode: () => setMode('selection'), endRotateMode,
 });
-const circleArcTool = window.TakeoffCircleArcTool.createTool({ state, measurementCommands, measurementWorkflows, continuousMeasurements, palette: PALETTE, currentPage, scaleForPage, pxToInches, formatLen, parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit), sanitizeDimensionInput: value => window.TakeoffDecimalInput.sanitizePositiveDecimalInput(value), unitLabel: () => unitModel.unitLabel(state.unit), activePathForNewRun, allocateRunName: () => stateStore.allocateRunName(state), allocateMeasurementPanelOrder: () => stateStore.allocateMeasurementPanelOrder(state), createHistorySnapshot, recordHistory, renderList, redraw, showStatus, focusMeasurementName, placementPointInfo, setContinuousCurrentPage, snapPointOnPage, drawCircle, drawArc, drawEndpointAnchors, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState) });
+const circleArcTool = window.TakeoffCircleArcTool.createTool({ state, measurementCommands, measurementWorkflows, continuousMeasurements, palette: PALETTE, currentPage, scaleForPage, pxToInches, formatLen, parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit), sanitizeDimensionInput: value => window.TakeoffDecimalInput.sanitizePositiveDecimalInput(value), unitLabel: () => unitModel.unitLabel(state.unit), formatArea: squareInches => unitModel.formatAreaInUnit(squareInches, state.unit), areaUnitLabel: () => unitModel.areaUnitLabel(state.unit), activePathForNewRun, allocateRunName: () => stateStore.allocateRunName(state), allocateMeasurementPanelOrder: () => stateStore.allocateMeasurementPanelOrder(state), createHistorySnapshot, recordHistory, renderList, redraw, showStatus, focusMeasurementName, placementPointInfo, setContinuousCurrentPage, snapPointOnPage, drawCircle, drawArc, drawEndpointAnchors, setMeasurements: (measurements, selectionState) => stateStore.setMeasurements(state, measurements, selectionState) });
 const lineDimensionInput = window.TakeoffLineDimensionInput.createController({ state, scaleForPage, parseLengthInUnit: value => unitModel.parseLengthInUnit(value, state.unit), sanitizeDimensionInput: value => window.TakeoffDecimalInput.sanitizePositiveDecimalInput(value), unitLabel: () => unitModel.unitLabel(state.unit), cursorPoint: getLineDirectionCursor, finishMeasurement, redraw, showStatus });
 
 function updateDraftPrompt() {
@@ -577,7 +585,7 @@ function updatePointerSnapPreview(rawStackPoint, shiftKey = false) { const resul
 function placementPointInfo(stackPoint, { page = null, previous = null, shiftKey = false, excludeMeasurementIds = [] } = {}) {
   const info = drawingPointInfo(stackPoint, page);
   if (!info) return null;
-  const angled = previous && shiftKey ? snapAngle(previous, info.point, info.page) : info.point;
+  const angled = previous && (shiftKey || state.polarLock) ? snapAngle(previous, info.point, info.page, shiftKey) : info.point;
   const selfSnap = resolveDraftSelfClosingSnap(info.page, angled); if (selfSnap) { setSnapFeedback(info.page, selfSnap.snap); return { ...info, point: selfSnap.point, snap: selfSnap.snap }; }
   const resolved = snapPointOnPage(info.page, angled, excludeMeasurementIds);
   return { ...info, point: resolved.point, snap: resolved.snap };
@@ -688,13 +696,14 @@ async function loadFile(file) {
       Object.assign(state, documentAdapters.createPdfDocumentState(
         pdfDoc
       ));
-      state.pdfSourceData = buf.slice(0);
+      state.pdfSourceData = buf.slice(0); state.sourceBytes = state.pdfSourceData;
       state.pdfFileName = fileInfo.displayName || file.name || 'Untitled';
       updatePerformanceLogContext({ renderEngine: pdfDoc.engine || 'unknown' });
       await renderPdfPage();
       showStatus(`Loaded ${fileInfo.displayName}`);
     } else {
-      const img = await createImageBitmap(file);
+      const buf = await file.arrayBuffer(); state.sourceBytes = buf.slice(0);
+      const img = await createImageBitmap(new Blob([buf]));
       Object.assign(state, renderImageToBaseCanvas(img));
       state.pdfFileName = fileInfo.displayName || file.name || 'Untitled';
       updatePerformanceLogContext({ renderEngine: 'image' });
@@ -954,8 +963,9 @@ toolModeController.bind();
 // ------- Zoom buttons -------
 $('zoomIn').addEventListener('click', (e) => { e.stopPropagation(); zoomAt(stageCenter(), 1.25, 'button'); });
 $('zoomOut').addEventListener('click', (e) => { e.stopPropagation(); zoomAt(stageCenter(), 0.8, 'button'); });
-function syncSnapToggle() { snapToggle.setAttribute('aria-pressed', state.snapToPaths ? 'true' : 'false'); snapToggle.classList.remove('active'); } function toggleSnapToPaths() { state.snapToPaths = !state.snapToPaths; state.snapFeedback = null; syncSnapToggle(); redrawActivePreview(); } function stopStageToolPointer(e) { e.stopPropagation(); }
+function syncSnapToggle() { snapToggle.setAttribute('aria-pressed', state.snapToPaths ? 'true' : 'false'); snapToggle.classList.remove('active'); window.TakeoffSession.syncPolarToggle($('polarLock'), !!state.polarLock); } function toggleSnapToPaths() { state.snapToPaths = !state.snapToPaths; state.snapFeedback = null; syncSnapToggle(); redrawActivePreview(); } function stopStageToolPointer(e) { e.stopPropagation(); }
 snapToggle.addEventListener('pointerdown', stopStageToolPointer); snapToggle.addEventListener('mousedown', stopStageToolPointer); snapToggle.addEventListener('click', (e) => { e.stopPropagation(); toggleSnapToPaths(); });
+$('polarLock')?.addEventListener('pointerdown', stopStageToolPointer); $('polarLock')?.addEventListener('mousedown', stopStageToolPointer); $('polarLock')?.addEventListener('click', (e) => { e.stopPropagation(); state.polarLock = !state.polarLock; window.TakeoffSession.syncPolarToggle($('polarLock'), state.polarLock); redrawActivePreview(); });
 syncSnapToggle();
 $('zoomFit').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -1055,7 +1065,7 @@ stage.addEventListener('contextmenu', (e) => {
 });
 
 stage.addEventListener('pointerdown', (e) => {
-  if (shouldIgnoreStagePointerTarget(e.target)) return;
+  if (!state.baseW || shouldIgnoreStagePointerTarget(e.target)) return;
   pointerMarquee.pointerDown(e);
 });
 stage.addEventListener('mousedown', (e) => {
@@ -1191,6 +1201,17 @@ stage.addEventListener('mousedown', (e) => {
       circleArcDraft: state.circleArcDraft,
     });
     if (circleArcTool.isDrawMode(activeDrawMode)) { circleArcTool.handleMeasureClick(p, activeDrawMode); updateDraftPrompt(); e.preventDefault(); return; }
+    if (measurementWorkflows.isCountDrawMode?.(activeDrawMode)) {
+      const drawInfo = placementPointInfo(p, {});
+      if (!drawInfo) return;
+      const historyBefore = createHistorySnapshot();
+      const id = Date.now();
+      const measurement = measurementCommands.createCountMeasurement({ id, point: drawInfo.point, existingMeasurements: state.measurements, palette: PALETTE, page: drawInfo.page, activePath: activePathForNewRun(), name: stateStore.allocateRunName(state), panelOrder: stateStore.allocateMeasurementPanelOrder(state) });
+      if (!measurement) return;
+      const result = measurementWorkflows.appendMeasurementResult({ measurements: state.measurements, measurement, selectedId: state.selectedId, selectAppended: true });
+      stateStore.setMeasurements(state, result.measurements, { selectedId: result.selectedId });
+      recordHistory(historyBefore, 'count'); renderList(); redraw(); return;
+    }
     if (activeDrawMode === 'freehand') {
       const draft = state.freehandDraft;
       const excludeMeasurementIds = draft?.continuation?.measurementId ? [draft.continuation.measurementId] : [];
@@ -1216,14 +1237,15 @@ stage.addEventListener('mousedown', (e) => {
     const drawInfo = placementPointInfo(p, { page: state.inProgress?.page || null, previous, shiftKey: e.shiftKey, excludeMeasurementIds });
     if (!drawInfo) return;
     if (!state.inProgress) {
-      state.inProgress = { type: 'measure', page: drawInfo.page, points: [drawInfo.point], snapConnections: {}, activePath: activePathForNewRun() };
+      state.inProgress = { type: 'measure', page: drawInfo.page, points: [drawInfo.point], snapConnections: {}, activePath: activePathForNewRun(), drawMode: activeDrawMode };
       recordDraftEndpointSnap(state.inProgress, 'start', drawInfo.snap);
     } else {
+      const closingArea = measurementWorkflows.isAreaDrawMode?.(state.inProgress.drawMode || state.drawMode) && state.inProgress.points.length >= 3 && window.TakeoffSession.nearFirstPoint(state.inProgress.points, drawInfo.point, 10 / state.zoom);
       state.inProgress = pointerWorkflow.appendPointToDraft({
         inProgress: state.inProgress,
-        point: drawInfo.point,
+        point: closingArea ? state.inProgress.points[0] : drawInfo.point,
       });
-      recordDraftEndpointSnap(state.inProgress, state.inProgress.continuation?.endpoint || 'end', drawInfo.snap); if (drawInfo.snap?.selfClosing && selfClosingDraftPointCount(state.inProgress) >= 4) { finishMeasurement(); return; }
+      recordDraftEndpointSnap(state.inProgress, state.inProgress.continuation?.endpoint || 'end', drawInfo.snap); if (closingArea || (drawInfo.snap?.selfClosing && selfClosingDraftPointCount(state.inProgress) >= 4)) { finishMeasurement(); return; }
     }
     redraw();
   } else if (state.mode === 'erase') {
@@ -1555,6 +1577,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (inputAction.action === 'save-performance-log') { e.preventDefault(); performanceController.savePerformanceLog(); return; }
   if (inputAction.action === 'toggle-snap-to-paths') { toggleSnapToPaths(); e.preventDefault(); return; }
+  if (inputAction.action === 'toggle-polar-lock') { state.polarLock = !state.polarLock; window.TakeoffSession.syncPolarToggle($('polarLock'), state.polarLock); redrawActivePreview(); e.preventDefault(); return; }
+  if (inputAction.action === 'set-draw-mode') { if (inputAction.drawMode === 'count') $('btn-count')?.click(); else toolModeController?.setToolMode('measure', inputAction.drawMode); return; }
   if (inputAction.action === 'set-mode') {
     if (inputAction.mode === 'measure') toolModeController?.activateTool('measure');
     else setMode(inputAction.mode);
@@ -1634,7 +1658,20 @@ function finishMeasurement() {
   const page = state.inProgress.page || currentPage();
   if (contextMenuController.finishLineContinuation({ state, points: pts, page, historyBefore, measurementCommands, scaleForPage, recordHistory, renderList, redraw, showStatus })) return;
   const id = Date.now();
-  const measurement = measurementCommands.createLineMeasurement({
+  const areaMode = measurementWorkflows.isAreaDrawMode?.(state.inProgress.drawMode || state.drawMode);
+  if (areaMode && pts.length < 3) return;
+  const measurement = areaMode
+    ? measurementCommands.createAreaMeasurement({
+    id,
+    points: pts.slice(),
+    existingMeasurements: state.measurements,
+    palette: PALETTE,
+    page,
+    pxPerInch: scaleForPage(page), activePath: activePathForNewRun(state.inProgress),
+    name: stateStore.allocateRunName(state),
+    panelOrder: stateStore.allocateMeasurementPanelOrder(state),
+  })
+    : measurementCommands.createLineMeasurement({
     id,
     points: pts.slice(),
     existingMeasurements: state.measurements,
@@ -1644,6 +1681,7 @@ function finishMeasurement() {
     name: stateStore.allocateRunName(state),
     panelOrder: stateStore.allocateMeasurementPanelOrder(state),
   });
+  if (!measurement) { redraw(); return; }
   applyDraftSnapConnections(measurement, state.inProgress);
   const result = measurementWorkflows.appendMeasurementResult({
     measurements: state.measurements,
@@ -1700,19 +1738,12 @@ function finishFreehandMeasurement() {
   });
 }
 
-function snapAngle(from, to, page = currentPage()) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const dist = Math.hypot(dx, dy);
-  if (dist === 0) return to;
-  const angle = Math.atan2(dy, dx);
-  const step = Math.PI / 12; // 15 degrees
-  const snapped = Math.round(angle / step) * step;
-  const size = continuousMeasurements.pageSize(state, page);
-  return {
-    x: Math.max(0, Math.min(size.width, from.x + Math.cos(snapped) * dist)),
-    y: Math.max(0, Math.min(size.height, from.y + Math.sin(snapped) * dist)),
-  };
+function snapAngle(from, to, page = currentPage(), shiftKey = false) {
+  return polarLock.snapDraftPoint(from, to, {
+    polarLock: !!state.polarLock,
+    shiftKey,
+    pageSize: continuousMeasurements.pageSize(state, page),
+  });
 }
 
 function getLineDirectionCursor() {
@@ -1737,6 +1768,7 @@ function recomputeMeasurementLength(m) {
   return measurementWorkflows.recomputeMeasurementLength(m, {
     pxPerInch: scaleForPage(m.page),
     measureLengthPx: measurementLengthPx,
+    measureAreaPx: measurementAreaPx,
   });
 }
 
@@ -2591,11 +2623,12 @@ function renderList() {
   if (model.effectiveSidebarTab === 'categories') appendPathGroupCategories(model.categorySections, model.categoryVisibilityControls);
   else if (model.effectiveSidebarTab === 'page') (model.measurementRowsForTab || []).forEach(row => measList.appendChild(buildMeasItem(row.measurement, row)));
   else if (model.effectiveSidebarTab === 'all') appendPageGroups(model.pageSections);
+  else if (model.effectiveSidebarTab === 'report') window.TakeoffSession.appendBuyList(measList, model.buyListRows, sidebarView);
 
   $('totalLen').textContent = model.totalLenText;
   $('runCount').textContent = model.runCountText;
   $('averageMetric').textContent = model.averageText || '';
-  $('totalUnit').textContent = unitModel.unitLabel(state.unit);
+  $('totalUnit').textContent = model.totalUnitText || '';
 }
 
 // init
@@ -2607,3 +2640,15 @@ updateStatus();
 updateExportButtons();
 updateScaleLabel();
 if (!state.onboardingStatusSeen) markOnboardingStatusSeen();
+syncSnapToggle();
+takeoffSession.load().then(async payload => {
+  const doc = payload?.documents?.[0];
+  const file = window.TakeoffSession.fileFromDocument(doc);
+  if (!file) return;
+  await loadFile(file);
+  if (doc.measurements) stateStore.setMeasurements(state, doc.measurements, {});
+  Object.assign(state.pageScales, doc.pageScales || {});
+  state.pxPerInch = doc.pxPerInch || state.pxPerInch;
+  if (payload.polarLock === false) state.polarLock = false;
+  syncSnapToggle(); renderList(); redraw(); updateScaleLabel();
+});

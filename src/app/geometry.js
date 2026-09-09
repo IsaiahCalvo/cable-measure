@@ -620,7 +620,8 @@
   }
 
   function pointAtPolylineT(points, t) {
-    if (points.length < 2) return null;
+    if (!points?.length) return null;
+    if (points.length < 2) return { point: points[0], angle: 0 };
     const total = polylineLengthPx(points);
     if (!total) return { point: points[0], angle: 0 };
     let remaining = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 1)) * total;

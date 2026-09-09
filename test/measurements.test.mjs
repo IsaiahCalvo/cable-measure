@@ -318,6 +318,26 @@ test('buildFreehandSegments filters redundant points and creates cubic segments'
   assert.equal(segments[0].type, 'cubic');
 });
 
+test('area measurements close without a self-closing snap and count marks have no length', async () => {
+  const measurements = await loadMeasurements();
+  const area = {
+    shape: { active: 'area' },
+    area: { enabled: true },
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ],
+  };
+  const count = { shape: { active: 'count' }, points: [{ x: 4, y: 5 }], countQuantity: 1 };
+
+  assert.equal(measurements.isAreaMeasurement(area), true);
+  assert.equal(measurements.measurementAreaPx(area), 100);
+  assert.equal(measurements.isCountMeasurement(count), true);
+  assert.equal(measurements.measurementLengthPx(count), 0);
+});
+
 test('projectPointToLineMeasurement reports nearest line segment hit', async () => {
   const measurements = await loadMeasurements();
   const hit = measurements.projectPointToLineMeasurement({ x: 5, y: 2 }, {

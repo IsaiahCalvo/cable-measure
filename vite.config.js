@@ -41,4 +41,19 @@ function takeoffLogPlugin() {
 export default {
   base: './',
   plugins: [takeoffLogPlugin()],
+  server: {
+    host: '127.0.0.1',
+    port: 5194,
+    strictPort: true,
+    allowedHosts: true,
+    hmr: {
+      overlay: false,
+    },
+  },
+  preview: {
+    host: '127.0.0.1',
+    port: 5194,
+    strictPort: true,
+    allowedHosts: true,
+  },
 };

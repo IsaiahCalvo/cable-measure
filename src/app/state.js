@@ -261,6 +261,7 @@
       transformResizeDrag: null,
       rotateModeId: null,
       snapToPaths: false,
+      polarLock: true,
       snapFeedback: null,
       rotationHandleHitbox: null,
       transformResizeHandleHitboxes: [],

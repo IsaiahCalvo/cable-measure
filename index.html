@@ -63,6 +63,7 @@
     </div>
     <div id="circleSplit" class="measure-split"><button id="btn-circle" class="tool-btn" aria-label="Circle" data-tooltip="Circle"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 12h7"/></svg><span class="sr-only">Circle</span></button><button id="circleModeToggle" class="measure-menu-toggle" type="button" aria-label="Circle mode" aria-haspopup="true" aria-expanded="false" title="Circle mode"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9"/></svg></button></div>
     <div id="arcSplit" class="measure-split"><button id="btn-arc" class="tool-btn" aria-label="Arc" data-tooltip="Arc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17a7 7 0 0 1 14 0"/><circle cx="5" cy="17" r="1.5"/><circle cx="19" cy="17" r="1.5"/></svg><span class="sr-only">Arc</span></button><button id="arcModeToggle" class="measure-menu-toggle" type="button" aria-label="Arc mode" aria-haspopup="true" aria-expanded="false" title="Arc mode"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9"/></svg></button></div>
+    <button id="btn-count" class="tool-btn" aria-label="Count" data-tooltip="Count"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg><span class="sr-only">Count</span></button>
     <button id="btn-erase" class="tool-btn" aria-label="Erase" data-tooltip="Erase">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <g transform="rotate(-90 12 12)">
@@ -123,6 +124,7 @@
 <div id="measureModeMenu" class="measure-mode-menu" role="menu" aria-label="Measure mode">
   <button class="measure-mode-option active" type="button" role="menuitemradio" aria-checked="true" data-value="line">Line</button>
   <button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="freehand">Freehand</button>
+  <button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="area">Area</button>
 </div>
 <div id="circleModeMenu" class="measure-mode-menu" role="menu" aria-label="Circle mode"><button class="measure-mode-option active" type="button" role="menuitemradio" aria-checked="true" data-value="circle-radius">Radius</button><button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="circle-diameter">Diameter</button><button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="circle-2p">2 point</button><button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="circle-3p">3 point</button></div>
 <div id="arcModeMenu" class="measure-mode-menu" role="menu" aria-label="Arc mode"><button class="measure-mode-option active" type="button" role="menuitemradio" aria-checked="true" data-value="arc-3p">3 point</button><button class="measure-mode-option" type="button" role="menuitemradio" aria-checked="false" data-value="arc-center">Center, start, end</button></div>
@@ -160,6 +162,7 @@
           <span class="hud-part">x: <strong>—</strong></span>
           <span class="hud-part">y: <strong>—</strong></span>
         </span>
+        <button id="polarLock" class="snap-toggle" type="button" aria-label="45° lock" aria-pressed="true" data-tooltip="45° lock" data-tooltip-placement="above"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V8M4 20h12"/><path d="M4 20 16 8"/></svg></button>
         <button id="snapToPaths" class="snap-toggle" type="button" aria-label="Snap to Paths" aria-pressed="false" data-tooltip="Snap to Paths" data-tooltip-placement="above">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path fill="currentColor" d="M1 12h1v1H1zm4 0H4v1h1zm17 0v1h1v-1zm-3 1h1v-1h-1zm-3-1H8v-1H7v3h1v-1h8v1h1v-3h-1zm1-5.05V10h-1V6.95a2.5 2.5 0 1 1 1 0zm1-2.45A1.5 1.5 0 1 0 16.5 6 1.502 1.502 0 0 0 18 4.5zm-8 16a2.5 2.5 0 1 1-3-2.45V15h1v3.05a2.5 2.5 0 0 1 2 2.45zm-1 0A1.5 1.5 0 1 0 7.5 22 1.502 1.502 0 0 0 9 20.5z"/>
@@ -194,6 +197,7 @@
     <button class="tab active" data-tab="page">This page</button>
     <button class="tab" data-tab="categories">Categories</button>
     <button class="tab" data-tab="all">All pages</button>
+    <button class="tab" data-tab="report">Report</button>
   </div>
 
   <div class="meas-list" id="measList"></div>
@@ -283,8 +287,10 @@
         </div>
       </div>
     </div>
+    <p id="calibVerdict" class="calib-verdict" hidden></p>
     <div class="actions">
       <button id="calibCancel">Cancel</button>
+      <button id="calibCheck" type="button" title="Check the current scale without changing it" aria-label="Check current scale">Check</button>
       <button id="calibOk" class="primary">Set Scale</button>
     </div>
   </div>
@@ -329,6 +335,14 @@
             <span>Line style</span>
             <select id="pathSettingsLineStyle"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select>
           </label>
+        </div>
+      </section>
+      <section class="path-settings-section" aria-label="Takeoff quantities">
+        <h4>Takeoff</h4>
+        <div class="path-settings-grid">
+          <label class="path-settings-field"><span>Kind</span><select id="pathSettingsRole"><option value="linear">Length</option><option value="area">Area</option><option value="count">Count</option></select></label>
+          <label class="path-settings-field"><span>Waste %</span><input id="pathSettingsWaste" type="text" inputmode="decimal" autocomplete="off" /></label>
+          <label class="path-settings-field"><span>Multiplier</span><input id="pathSettingsMultiplier" type="text" inputmode="decimal" autocomplete="off" /></label>
         </div>
       </section>
       <section class="path-settings-section" aria-label="Anchor styling">

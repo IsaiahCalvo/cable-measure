@@ -988,7 +988,7 @@
         }
       }
 
-      if (opts.label && points.length >= 2) {
+      if (opts.label && points.length >= 1) {
         drawPathLabel(group, points, { ...opts, anchors: points });
       }
     }

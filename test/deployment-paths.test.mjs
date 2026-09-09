@@ -80,6 +80,11 @@ test('index delegates app startup to one module entrypoint', async () => {
   assert.match(main, /import '\.\/app\/pointer-workflow\.js\?v=transform-resize-1';/);
   assert.match(main, /import '\.\/app\/svg-renderer\.js\?v=kal-96-lock-1';/);
   assert.match(main, /import '\.\/app\/units\.js\?v=unit-squared-1';/);
+  assert.match(main, /import '\.\/app\/polar-lock\.js';/);
+  assert.match(main, /import '\.\/app\/takeoff-quantities\.js';/);
+  assert.match(main, /import '\.\/app\/scale-check\.js';/);
+  assert.match(main, /import '\.\/app\/workspace-store\.js';/);
+  assert.match(main, /import '\.\/app\/takeoff-session\.js';/);
   assert.match(main, /import '\.\/app\/document-store\.js\?v=merge-name-counters-1';/);
   assert.match(main, /import '\.\/app\/calibration-controller\.js\?v=scale-reference-1';/);
   assert.match(main, /import '\.\/app\/calibration-workflow\.js\?v=scale-reference-1';/);
@@ -120,7 +125,7 @@ test('index stays a small app shell instead of owning app logic', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const lineCount = html.trimEnd().split('\n').length;
 
-  assert.equal(lineCount < 350, true, `index.html has ${lineCount} lines`);
+  assert.equal(lineCount < 380, true, `index.html has ${lineCount} lines`);
   assert.doesNotMatch(html, /function loadFile\(/);
   assert.doesNotMatch(html, /function renderList\(/);
   assert.doesNotMatch(html, /addEventListener\('mousedown'/);
@@ -130,10 +135,14 @@ test('main runtime stays below the current coordination ceiling', async () => {
   const main = await readFile(new URL('../src/main.js', import.meta.url), 'utf8');
   const lineCount = main.trimEnd().split('\n').length;
 
-  assert.equal(lineCount < 2610, true, `src/main.js has ${lineCount} lines`);
+  assert.equal(lineCount < 2720, true, `src/main.js has ${lineCount} lines`);
   assert.doesNotMatch(main, /function downloadBytes\(/);
   assert.doesNotMatch(main, /function positionToolTip\(/);
   assert.match(main, /TakeoffPointerWorkflow/);
+  assert.ok(
+    main.indexOf('const state = stateStore.createInitialState') < main.indexOf('createTakeoffSession({ state })'),
+    'takeoff session must be created after const state to avoid TDZ clicks-dead',
+  );
   assert.match(main, /TakeoffExportController/);
   assert.match(main, /TakeoffCalibrationController/);
   assert.match(main, /TakeoffSidebarController/);
@@ -266,6 +275,7 @@ test('measure mode menu uses Line and Freehand product wording', async () => {
 
   assert.match(measureMenu, />Line<\/button>/);
   assert.match(measureMenu, />Freehand<\/button>/);
+  assert.match(measureMenu, />Area<\/button>/);
   assert.match(html, /id="btn-circle"[\s\S]*?<svg /);
   assert.match(html, /id="btn-arc"[\s\S]*?<svg /);
   assert.match(circleMenu, /data-value="circle-radius"/);

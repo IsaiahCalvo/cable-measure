@@ -56,6 +56,7 @@
       name: nameOverride || activeDocumentName(state) || 'Untitled',
       pdf: state.pdf,
       pdfSourceData: state.pdfSourceData,
+      sourceBytes: state.sourceBytes || state.pdfSourceData || null,
       pdfFileName: state.pdfFileName,
       pdfPage: state.pdfPage,
       pdfPages: state.pdfPages,

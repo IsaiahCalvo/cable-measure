@@ -5,6 +5,8 @@
   const PATH_SHAPE = 'path';
   const CIRCLE_SHAPE = 'circle';
   const ARC_SHAPE = 'arc';
+  const AREA_SHAPE = 'area';
+  const COUNT_SHAPE = 'count';
   const GEOMETRY_EPSILON = 0.0001;
   const AREA_FLATTEN_TOLERANCE_PX = 0.1;
 
@@ -39,7 +41,15 @@
   }
 
   function normalizeShapeKind(kind) {
-    if (kind === LINE_SHAPE || kind === FREEHAND_SHAPE || kind === PATH_SHAPE || kind === CIRCLE_SHAPE || kind === ARC_SHAPE) return kind;
+    if (
+      kind === LINE_SHAPE
+      || kind === FREEHAND_SHAPE
+      || kind === PATH_SHAPE
+      || kind === CIRCLE_SHAPE
+      || kind === ARC_SHAPE
+      || kind === AREA_SHAPE
+      || kind === COUNT_SHAPE
+    ) return kind;
     return null;
   }
 
@@ -73,6 +83,14 @@
 
   function isArcMeasurement(measurement) {
     return measurementShapeKind(measurement) === ARC_SHAPE && hasArcGeometry(measurement);
+  }
+
+  function isAreaMeasurement(measurement) {
+    return measurementShapeKind(measurement) === AREA_SHAPE || measurement?.area?.enabled === true;
+  }
+
+  function isCountMeasurement(measurement) {
+    return measurementShapeKind(measurement) === COUNT_SHAPE;
   }
 
   function mixedSources(measurement) {
@@ -192,6 +210,7 @@
   }
 
   function measurementLengthPx(measurement) {
+    if (isCountMeasurement(measurement)) return 0;
     if (isMixedMeasurement(measurement)) {
       return mixedSources(measurement).reduce((sum, source) => sum + mixedSourceLengthPx(source), 0);
     }
@@ -240,8 +259,13 @@
     ));
   }
 
+  function wantsClosedArea(measurement) {
+    return isAreaMeasurement(measurement) || isSelfClosingSnap(measurement);
+  }
+
   function closedMeasurementPoints(measurement) {
-    if (!isSelfClosingSnap(measurement)) return [];
+    if (!wantsClosedArea(measurement)) return [];
+    if (isCircleMeasurement(measurement)) return measurementAreaDisplayPoints(measurement) || [];
     const points = (measurementAreaDisplayPoints(measurement) || []).filter(point => (
       point && Number.isFinite(point.x) && Number.isFinite(point.y)
     ));
@@ -316,6 +340,10 @@
   }
 
   function measurementAreaPx(measurement) {
+    if (isCircleMeasurement(measurement) && isAreaMeasurement(measurement)) {
+      const radius = Number(measurement.circle?.radius);
+      return Number.isFinite(radius) && radius > 0 ? Math.PI * radius * radius : null;
+    }
     const points = closedMeasurementPoints(measurement);
     if (points.length < 4) return null;
     const area = Math.abs(signedPolygonArea(points));
@@ -467,6 +495,8 @@
     PATH_SHAPE,
     CIRCLE_SHAPE,
     ARC_SHAPE,
+    AREA_SHAPE,
+    COUNT_SHAPE,
     hasCurveGeometry,
     hasCircleGeometry,
     hasArcGeometry,
@@ -476,6 +506,8 @@
     isFreehandMeasurement,
     isCircleMeasurement,
     isArcMeasurement,
+    isAreaMeasurement,
+    isCountMeasurement,
     isMixedMeasurement,
     mixedSources,
     mixedSourceDisplayPoints,

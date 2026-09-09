@@ -116,11 +116,18 @@
       anchors: activePath.anchors,
     };
     const pathStyle = clonePathStyle(styleSource);
+    const takeoff = window.TakeoffQuantities?.takeoffFieldsFromSource?.(activePath)
+      || window.TakeoffPathTemplates && {
+        takeoffRole: window.TakeoffPathTemplates.normalizeTakeoffRole?.(activePath.takeoffRole) || 'linear',
+        wastePercent: window.TakeoffPathTemplates.normalizeWastePercent?.(activePath.wastePercent) || 0,
+        multiplier: window.TakeoffPathTemplates.normalizeMultiplier?.(activePath.multiplier) || 1,
+      };
     return {
       pathTemplateId,
       pathId,
       pathName: activePath.name || activePath.pathName || 'Path',
       pathStyle,
+      ...(takeoff || {}),
       ...(() => {
         const category = pathCategorySnapshot(activePath);
         if (!category.id && !category.name) return {};
@@ -400,6 +407,71 @@
       lengthPx,
       page,
       labelT: defaultLabelT(clonedPoints),
+    };
+  }
+
+  function closeRing(points) {
+    const cloned = clonePoints(points);
+    if (cloned.length < 3) return cloned;
+    const first = cloned[0];
+    const last = cloned[cloned.length - 1];
+    if (!samePoint(first, last)) cloned.push(clonePoint(first));
+    return cloned;
+  }
+
+  function createAreaMeasurement({ id, points, existingMeasurements, palette, page, pxPerInch, activePath, name, panelOrder }) {
+    const clonedPoints = closeRing(points);
+    if (clonedPoints.length < 4) return null;
+    const pathSnapshot = selectedPathSnapshot(activePath);
+    const color = colorFromPathSnapshot(pathSnapshot, nextMeasurementColor(existingMeasurements, palette));
+    const assignedPanelOrder = numericPanelOrder(panelOrder);
+    const areaPx = measurementModel.measurementAreaPx({
+      shape: { active: 'area' },
+      area: { enabled: true },
+      points: clonedPoints,
+    });
+    const lengthPx = geometry.polylineLengthPx(clonedPoints);
+    return {
+      id,
+      name: cleanMeasurementName(existingMeasurements, name, { id }),
+      color,
+      ...(pathSnapshot || {}),
+      takeoffRole: 'area',
+      ...(assignedPanelOrder != null ? { panelOrder: assignedPanelOrder } : {}),
+      drawType: 'area',
+      shape: measurementModel.createShapeMetadata('area'),
+      points: clonedPoints,
+      area: { enabled: true },
+      areaPx,
+      areaSqInches: pxPerInch && areaPx != null ? areaPx / (pxPerInch * pxPerInch) : null,
+      lengthInches: pxPerInch ? lengthPx / pxPerInch : null,
+      lengthPx,
+      page,
+      labelT: 0.5,
+    };
+  }
+
+  function createCountMeasurement({ id, point, existingMeasurements, palette, page, activePath, name, panelOrder, countQuantity = 1 }) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    const pathSnapshot = selectedPathSnapshot(activePath);
+    const color = colorFromPathSnapshot(pathSnapshot, nextMeasurementColor(existingMeasurements, palette));
+    const assignedPanelOrder = numericPanelOrder(panelOrder);
+    const quantity = Number.isFinite(Number(countQuantity)) && Number(countQuantity) > 0 ? Number(countQuantity) : 1;
+    return {
+      id,
+      name: cleanMeasurementName(existingMeasurements, name, { id }),
+      color,
+      ...(pathSnapshot || {}),
+      takeoffRole: 'count',
+      ...(assignedPanelOrder != null ? { panelOrder: assignedPanelOrder } : {}),
+      drawType: 'count',
+      shape: measurementModel.createShapeMetadata('count'),
+      points: [clonePoint(point)],
+      countQuantity: quantity,
+      lengthInches: 0,
+      lengthPx: 0,
+      page,
+      labelT: 0.5,
     };
   }
 
@@ -1829,6 +1901,14 @@
     if (measurementModel.isMixedMeasurement?.(pasted)) measurementModel.updateMixedAnchors?.(pasted);
     pasted.lengthPx = measurementModel.measurementLengthPx(pasted);
     pasted.lengthInches = pxPerInch ? pasted.lengthPx / pxPerInch : null;
+    if (measurementModel.isCountMeasurement?.(pasted) || pasted.drawType === 'count') {
+      pasted.lengthPx = 0;
+      pasted.lengthInches = 0;
+    } else if (measurementModel.isAreaMeasurement?.(pasted) || pasted.area?.enabled) {
+      const areaPx = measurementModel.measurementAreaPx(pasted);
+      pasted.areaPx = areaPx;
+      pasted.areaSqInches = pxPerInch && areaPx != null ? areaPx / (pxPerInch * pxPerInch) : null;
+    }
     return pasted;
   }
 
@@ -1843,6 +1923,8 @@
     createFreehandMeasurement,
     createCircleMeasurement,
     createArcMeasurement,
+    createAreaMeasurement,
+    createCountMeasurement,
     cloneMeasurementForClipboard,
     createDuplicateMeasurement,
     deleteMeasurementById,

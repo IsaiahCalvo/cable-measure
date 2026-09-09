@@ -343,6 +343,32 @@
     function updateValueValidity() {
       const isCopiedCalibration = $('calibSource').value !== 'new';
       $('calibOk').disabled = isCopiedCalibration ? false : !workflow.isPositiveCalibrationValue($('calibValue').value);
+      updateScaleCheck();
+    }
+
+    function updateScaleCheck() {
+      const verdict = $('calibVerdict');
+      const checkButton = $('calibCheck');
+      const pageScale = state.pageScales?.[currentPage()] || state.pxPerInch;
+      const hasScale = Number.isFinite(Number(pageScale)) && Number(pageScale) > 0;
+      if (checkButton) checkButton.hidden = !hasScale;
+      if (!verdict) return;
+      if (!hasScale || !pendingCalibration?.points || pendingCalibration.points.length < 2) {
+        verdict.hidden = true;
+        return;
+      }
+      const stated = workflow.calibrationValueNumber?.($('calibValue').value);
+      const statedInches = Number.isFinite(stated) ? stated * (unitToInch($('calibUnit').value) || 12) : null;
+      const lengthPx = distancePx(pendingCalibration.points[0], pendingCalibration.points[1]);
+      const measuredInches = window.TakeoffScaleCheck?.measuredInchesFromPixels?.(lengthPx, pageScale);
+      const result = window.TakeoffScaleCheck?.checkDimension?.({ measuredInches, statedInches });
+      if (!result) {
+        verdict.hidden = true;
+        return;
+      }
+      verdict.hidden = false;
+      verdict.dataset.kind = result.kind;
+      verdict.textContent = result.text;
     }
 
     function close() {
@@ -395,6 +421,7 @@
         pxPerInch,
         reference,
         measureLengthPx,
+        measureAreaPx: window.TakeoffMeasurements?.measurementAreaPx,
       });
       if (targetPages.includes(currentPage())) state.pxPerInch = pxPerInch;
       updateScaleLabel();
@@ -446,6 +473,11 @@
       });
     });
     $('calibCancel').addEventListener('click', close);
+    $('calibCheck')?.addEventListener('click', () => {
+      updateScaleCheck();
+      const verdict = $('calibVerdict');
+      showStatus(verdict?.textContent || 'Check the printed dimension against the current scale.', 2800, { force: true });
+    });
     $('calibOk').addEventListener('click', save);
     $('calibValue').addEventListener('beforeinput', (event) => {
       if (event.inputType && !event.inputType.startsWith('insert')) return;

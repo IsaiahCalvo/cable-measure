@@ -279,6 +279,44 @@
     `;
   }
 
+  function buildBuyListRowMarkup({
+    key = '',
+    color = '#7d8a91',
+    displayName = 'Path',
+    categoryName = '',
+    role = 'linear',
+    runCount = 0,
+    wastePercent = 0,
+    multiplier = 1,
+    netText = '—',
+    orderText = '—',
+    unitLabel = '',
+  } = {}) {
+    const roleLabel = role === 'area' ? 'SF' : (role === 'count' ? 'EA' : 'LF');
+    const categoryMarkup = categoryName
+      ? `<span class="path-group-subtitle">${escapeHtml(categoryName)}</span>`
+      : '';
+    const wasteText = Number(wastePercent) ? `${Number(wastePercent)}% waste` : 'No waste';
+    const multiplierText = Number(multiplier) !== 1 ? `×${Number(multiplier)}` : '';
+    return `
+      <div class="path-group-summary">
+        <span class="path-group-marker" style="--path-color:${escapeHtml(color)}" aria-hidden="true">${angledPathIconSvg()}</span>
+        <span class="path-group-copy">
+          <span class="path-group-title">${escapeHtml(displayName)}</span>
+          ${categoryMarkup}
+        </span>
+        <span class="path-group-total"><strong>${escapeHtml(orderText)}</strong><span>${escapeHtml(unitLabel)}</span></span>
+      </div>
+      <div class="path-group-meta">
+        <span class="path-group-chip">${escapeHtml(roleLabel)}</span>
+        <span class="path-group-chip">${escapeHtml(String(runCount))} run${runCount === 1 ? '' : 's'}</span>
+        <span class="path-group-chip">${escapeHtml(wasteText)}</span>
+        ${multiplierText ? `<span class="path-group-chip">${escapeHtml(multiplierText)}</span>` : ''}
+        <span class="path-group-chip">Net ${escapeHtml(netText)} ${escapeHtml(unitLabel)}</span>
+      </div>
+    `;
+  }
+
   window.TakeoffSidebarView = {
     escapeHtml,
     measurementItemClass,
@@ -287,5 +325,6 @@
     buildPageGroupMarkup,
     buildCategoryHeaderMarkup,
     buildCategoryVisibilityToolbarMarkup,
+    buildBuyListRowMarkup,
   };
 })();

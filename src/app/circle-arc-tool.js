@@ -160,6 +160,15 @@
         );
       }
       if (measurements.isArcMeasurement(measurement)) return arcLabelForMetrics(measurements.arcMeasurementMetrics(measurement), measurement.page);
+      const quantities = window.TakeoffQuantities;
+      if (quantities?.isCountMeasurement?.(measurement) || quantities?.isAreaMeasurement?.(measurement)) {
+        return quantities.canvasLabel(measurement, {
+          formatLen: deps.formatLen,
+          formatArea: deps.formatArea,
+          unitLabel: deps.unitLabel(),
+          areaUnitLabel: deps.areaUnitLabel?.() || `${deps.unitLabel()}\u00b2`,
+        });
+      }
       return measurement.lengthInches != null ? `${deps.formatLen(measurement.lengthInches)} ${deps.unitLabel()}` : 'no scale';
     }
 

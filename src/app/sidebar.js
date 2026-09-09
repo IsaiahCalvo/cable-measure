@@ -1,7 +1,7 @@
 (function () {
   const UNIT_TO_INCH = { in: 1, ft: 12, yd: 36, cm: 0.393700787, m: 39.3700787 };
   const UNIT_LABEL = { in: 'in', ft: 'ft', yd: 'yd', cm: 'cm', m: 'm' };
-  const SIDEBAR_TABS = new Set(['page', 'categories', 'all']);
+  const SIDEBAR_TABS = new Set(['page', 'categories', 'all', 'report']);
 
   function inchesToUnit(inches, unit) {
     return inches / (UNIT_TO_INCH[unit] || UNIT_TO_INCH.ft);
@@ -195,6 +195,9 @@
       pageCoverageText: pageCoverageText(group),
       settingsAvailable: !group.isLegacy && !!group.pathTemplateId && !!group.pathId,
       settingsLabel: `Path Settings for ${group.displayName || 'Path'}`,
+      takeoffRole: group.runs?.[0]?.takeoffRole || measurementRows[0]?.measurement?.takeoffRole || 'linear',
+      wastePercent: group.runs?.[0]?.wastePercent ?? measurementRows[0]?.measurement?.wastePercent ?? 0,
+      multiplier: group.runs?.[0]?.multiplier ?? measurementRows[0]?.measurement?.multiplier ?? 1,
       measurements: measurementRows.map(row => row.measurement),
       measurementRows,
     };
@@ -375,7 +378,7 @@
     const all = measurements || [];
     const resolvedPageCount = resolvePageCount(all, pageCount);
     const isSinglePage = resolvedPageCount <= 1;
-    const availableScopeTabs = isSinglePage ? ['page', 'categories'] : ['page', 'categories', 'all'];
+    const availableScopeTabs = isSinglePage ? ['page', 'categories', 'report'] : ['page', 'categories', 'all', 'report'];
     const requestedSidebarTab = normalizeSidebarTab(sidebarTab);
     const effectiveSidebarTab = availableScopeTabs.includes(requestedSidebarTab) ? requestedSidebarTab : 'page';
     const summary = summarizeMeasurements(all, currentPage);
@@ -390,24 +393,34 @@
     const hiddenCount = Number(pathRunAggregation.hiddenRunCount || 0);
     const hasHidden = hiddenCount > 0;
     const allTotalText = formatTotalsByUnit(pathRunAggregation.allTotalsByUnit, unit, pathRunAggregation);
+    const buyListRows = effectiveSidebarTab === 'report'
+      ? (window.TakeoffQuantities?.buildBuyList?.(all, { unit, visibleOnly: true }) || [])
+      : [];
+    const buyListSummary = effectiveSidebarTab === 'report'
+      ? (window.TakeoffQuantities?.summarizeBuyList?.(buyListRows, unit) || { totalText: '—' })
+      : null;
     return {
       measurementsForTab,
       measurementRowsForTab,
       pageSummary: summary.page,
       allSummary: summary.all,
       activeSummary,
-      totalLenText: formatPathTotal(pathRunAggregation, unit),
-      runCountText: formatAggregationRunCount(pathRunAggregation),
-      averageText: formatAggregationAverage(pathRunAggregation, unit, effectiveSidebarTab, resolvedPageCount),
-      totalUnitText: UNIT_LABEL[unit],
+      totalLenText: buyListSummary ? buyListSummary.totalText : formatPathTotal(pathRunAggregation, unit),
+      runCountText: buyListSummary
+        ? `${buyListRows.length} path${buyListRows.length === 1 ? '' : 's'}`
+        : formatAggregationRunCount(pathRunAggregation),
+      averageText: buyListSummary ? 'Waste applied to order qty only' : formatAggregationAverage(pathRunAggregation, unit, effectiveSidebarTab, resolvedPageCount),
+      totalUnitText: buyListSummary ? '' : UNIT_LABEL[unit],
       effectiveSidebarTab,
       isSinglePage,
       availableScopeTabs,
       showScopeTabs: availableScopeTabs.length > 1,
-      totalHeadingText: hasHidden ? 'Visible Total' : ({
+      buyListRows,
+      totalHeadingText: hasHidden && effectiveSidebarTab !== 'report' ? 'Visible Total' : ({
         page: 'This Page Total',
         categories: 'Categories Total',
         all: 'Grand Total',
+        report: 'Buy List',
       }[effectiveSidebarTab]),
       showEntireTotal: hasHidden,
       entireTotalText: `Total: ${allTotalText} ${UNIT_LABEL[unit] || unit}`,

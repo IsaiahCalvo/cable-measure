@@ -7,9 +7,8 @@
   }
 
   function createToolModeController({ state, measurementWorkflows, setMode, redraw, closeFitMenu } = {}) {
-    const linearNormalize = value => (value === 'freehand' ? 'freehand' : 'line');
     const configs = {
-      measure: { split: 'measureSplit', button: 'btn-measure', toggle: 'measureModeToggle', menu: 'measureModeMenu', key: 'measureDrawMode', fallback: 'line', height: 74, normalize: linearNormalize },
+      measure: { split: 'measureSplit', button: 'btn-measure', toggle: 'measureModeToggle', menu: 'measureModeMenu', key: 'measureDrawMode', fallback: 'line', height: 110, normalize: value => (value === 'freehand' ? 'freehand' : value === 'area' ? 'area' : 'line') },
       circle: { split: 'circleSplit', button: 'btn-circle', toggle: 'circleModeToggle', menu: 'circleModeMenu', key: 'circleDrawMode', fallback: 'circle-radius', height: 134, normalize: value => measurementWorkflows.normalizeCircleDrawMode(value) },
       arc: { split: 'arcSplit', button: 'btn-arc', toggle: 'arcModeToggle', menu: 'arcModeMenu', key: 'arcDrawMode', fallback: 'arc-3p', height: 74, normalize: value => measurementWorkflows.normalizeArcDrawMode(value) },
     };
@@ -76,9 +75,10 @@
       const isMeasure = state.mode === 'measure';
       const drawMode = measurementWorkflows.normalizeDrawMode(state.drawMode);
       ['selection', 'calibrate', 'pan', 'erase'].forEach(mode => $('btn-' + mode)?.classList.toggle('active', state.mode === mode));
-      $('btn-measure')?.classList.toggle('active', isMeasure && !measurementWorkflows.isCircleDrawMode(drawMode) && !measurementWorkflows.isArcDrawMode(drawMode));
+      $('btn-measure')?.classList.toggle('active', isMeasure && !measurementWorkflows.isCircleDrawMode(drawMode) && !measurementWorkflows.isArcDrawMode(drawMode) && !measurementWorkflows.isCountDrawMode?.(drawMode));
       $('btn-circle')?.classList.toggle('active', isMeasure && measurementWorkflows.isCircleDrawMode(drawMode));
       $('btn-arc')?.classList.toggle('active', isMeasure && measurementWorkflows.isArcDrawMode(drawMode));
+      $('btn-count')?.classList.toggle('active', isMeasure && measurementWorkflows.isCountDrawMode?.(drawMode));
     }
 
     function containsTarget(target) {
@@ -107,6 +107,15 @@
           closeAll();
         }));
       });
+      $('btn-count')?.addEventListener('click', e => {
+        e.stopPropagation();
+        closeAll();
+        state.drawMode = 'count';
+        state.inProgress = null; state.freehandDraft = null; state.circleArcDraft = null; state.snapFeedback = null;
+        setMode('measure');
+        redraw?.();
+        syncActiveButtons();
+      });
       document.addEventListener('click', e => {
         if (!containsTarget(e.target)) closeAll();
         if (!$('fitSplit')?.contains(e.target) && !$('fitMenu')?.contains(e.target)) closeFitMenu?.();
@@ -117,7 +126,7 @@
       syncActiveButtons();
     }
 
-    return { bind, activateTool, closeAll, syncActiveButtons, syncOptions };
+    return { bind, activateTool, closeAll, syncActiveButtons, syncOptions, setToolMode };
   }
 
   window.TakeoffToolModeMenu = { createToolModeController };

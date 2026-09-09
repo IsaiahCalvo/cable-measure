@@ -7,6 +7,8 @@
   const CIRCLE_3P_DRAW_MODE = 'circle-3p';
   const ARC_3P_DRAW_MODE = 'arc-3p';
   const ARC_CENTER_DRAW_MODE = 'arc-center';
+  const AREA_DRAW_MODE = 'area';
+  const COUNT_DRAW_MODE = 'count';
   const CIRCLE_DRAW_MODES = new Set([CIRCLE_RADIUS_DRAW_MODE, CIRCLE_DIAMETER_DRAW_MODE, CIRCLE_2P_DRAW_MODE, CIRCLE_3P_DRAW_MODE]);
   const ARC_DRAW_MODES = new Set([ARC_3P_DRAW_MODE, ARC_CENTER_DRAW_MODE]);
   const DRAW_MODES = new Set([
@@ -18,6 +20,8 @@
     CIRCLE_3P_DRAW_MODE,
     ARC_3P_DRAW_MODE,
     ARC_CENTER_DRAW_MODE,
+    AREA_DRAW_MODE,
+    COUNT_DRAW_MODE,
   ]);
 
   function normalizeDrawMode(value) {
@@ -32,6 +36,14 @@
     return ARC_DRAW_MODES.has(value);
   }
 
+  function isAreaDrawMode(value) {
+    return value === AREA_DRAW_MODE;
+  }
+
+  function isCountDrawMode(value) {
+    return value === COUNT_DRAW_MODE;
+  }
+
   function normalizeCircleDrawMode(value) {
     return isCircleDrawMode(value) ? value : CIRCLE_RADIUS_DRAW_MODE;
   }
@@ -43,7 +55,8 @@
   function resolveMeasureStartDrawMode({ rememberedDrawMode, altKey = false } = {}) {
     const mode = normalizeDrawMode(rememberedDrawMode);
     if (!altKey) return mode;
-    if (mode !== LINE_DRAW_MODE && mode !== FREEHAND_DRAW_MODE) return mode;
+    if (mode !== LINE_DRAW_MODE && mode !== FREEHAND_DRAW_MODE && mode !== AREA_DRAW_MODE) return mode;
+    if (mode === AREA_DRAW_MODE) return AREA_DRAW_MODE;
     return mode === FREEHAND_DRAW_MODE ? LINE_DRAW_MODE : FREEHAND_DRAW_MODE;
   }
 
@@ -56,7 +69,9 @@
   } = {}) {
     if (circleArcDraft?.mode) return normalizeDrawMode(circleArcDraft.mode);
     if (freehandDraft) return FREEHAND_DRAW_MODE;
-    if (inProgress && inProgress.type === 'measure') return LINE_DRAW_MODE;
+    if (inProgress && inProgress.type === 'measure') {
+      return isAreaDrawMode(inProgress.drawMode) ? AREA_DRAW_MODE : LINE_DRAW_MODE;
+    }
     return resolveMeasureStartDrawMode({ rememberedDrawMode, altKey });
   }
 
@@ -141,10 +156,30 @@
     return !!(draftMode && nextMode !== draftMode);
   }
 
-  function recomputeMeasurementLength(measurement, { pxPerInch, measureLengthPx } = {}) {
+  function recomputeMeasurementLength(measurement, { pxPerInch, measureLengthPx, measureAreaPx } = {}) {
     if (!measurement || !measureLengthPx) return false;
+    if (window.TakeoffMeasurements?.isCountMeasurement?.(measurement) || measurement?.drawType === 'count' || measurement?.shape?.active === 'count') {
+      measurement.lengthPx = 0;
+      measurement.lengthInches = 0;
+      measurement.areaPx = null;
+      measurement.areaSqInches = null;
+      if (!Number.isFinite(Number(measurement.countQuantity)) || Number(measurement.countQuantity) <= 0) {
+        measurement.countQuantity = 1;
+      }
+      return true;
+    }
     measurement.lengthPx = measureLengthPx(measurement);
     measurement.lengthInches = pxPerInch ? measurement.lengthPx / pxPerInch : null;
+    const areaPx = measureAreaPx
+      ? measureAreaPx(measurement)
+      : (window.TakeoffMeasurements?.measurementAreaPx?.(measurement) ?? null);
+    if (areaPx != null && Number.isFinite(areaPx)) {
+      measurement.areaPx = areaPx;
+      measurement.areaSqInches = pxPerInch ? areaPx / (pxPerInch * pxPerInch) : null;
+    } else if (measurement.area?.enabled || measurement.drawType === 'area' || measurement.shape?.active === 'area') {
+      measurement.areaPx = null;
+      measurement.areaSqInches = null;
+    }
     return true;
   }
 
@@ -154,6 +189,8 @@
     normalizeDrawMode,
     isCircleDrawMode,
     isArcDrawMode,
+    isAreaDrawMode,
+    isCountDrawMode,
     normalizeCircleDrawMode,
     normalizeArcDrawMode,
     deleteMeasurementResult,

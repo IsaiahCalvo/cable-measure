@@ -684,6 +684,10 @@ main {
   cursor: crosshair;
   touch-action: none;
 }
+body.no-document #stage {
+  cursor: default;
+  touch-action: auto;
+}
 #stage.selection { cursor: default; }
 #stage.pan { cursor: grab; }
 #stage.marqueeing { cursor: crosshair !important; }
@@ -1371,6 +1375,8 @@ main {
   padding: 0;
   overflow: hidden;
   pointer-events: auto;
+  touch-action: auto;
+  cursor: default;
 }
 .home-shell {
   width: 100%;
@@ -2326,6 +2332,18 @@ body.no-document .path-dock-root {
 .snap-toggle[aria-pressed="true"] svg {
   filter: drop-shadow(0 0 5px rgba(182,255,60,0.72));
 }
+#polarLock.snap-toggle { margin-left: 10px; }
+#snapToPaths.snap-toggle { margin-left: 6px; }
+.buy-list-empty {
+  margin: 12px 10px;
+  padding: 12px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px dashed rgba(125,138,145,0.28);
+  border-radius: 8px;
+}
+.buy-list-row { padding: 8px 8px 10px; }
 
 .status {
   position: absolute;
@@ -3678,6 +3696,15 @@ aside {
 }
 .modal h3 { font-size: 18px; margin-bottom: 4px; font-weight: 600; }
 .modal p { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+.calib-verdict {
+  margin: 0 0 4px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.calib-verdict[data-kind="good"] { color: var(--accent); }
+.calib-verdict[data-kind="warn"] { color: #ffb13c; }
+.calib-verdict[data-kind="bad"] { color: #ff5b5b; }
 .modal p.modal-help {
   margin: -2px 0 0;
   color: var(--muted);

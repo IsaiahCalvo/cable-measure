@@ -3,7 +3,17 @@
   const UNIT_LABEL = { in: 'in', ft: 'ft', yd: 'yd', cm: 'cm', m: 'm' };
   const SAME_SCALE_RELATIVE_TOLERANCE = 0.001;
 
+  function isCountMeasurement(measurement) {
+    return measurement?.shape?.active === 'count'
+      || measurement?.shape?.kind === 'count'
+      || measurement?.drawType === 'count';
+  }
+
   function isScaled(measurement) {
+    if (isCountMeasurement(measurement)) return true;
+    if (measurement?.area?.enabled || measurement?.drawType === 'area' || measurement?.shape?.active === 'area') {
+      return measurement?.areaSqInches != null && Number.isFinite(Number(measurement.areaSqInches));
+    }
     return measurement && measurement.lengthInches != null && Number.isFinite(measurement.lengthInches);
   }
 
@@ -243,7 +253,7 @@
     return { value, unit, distancePx };
   }
 
-  function applyScaleToPages({ measurements, pageScales, pageScaleReferences, pages, pxPerInch, reference, measureLengthPx }) {
+  function applyScaleToPages({ measurements, pageScales, pageScaleReferences, pages, pxPerInch, reference, measureLengthPx, measureAreaPx }) {
     const referenceCopy = cloneScaleReference(reference);
     for (const page of pages || []) {
       pageScales[page] = pxPerInch;
@@ -251,7 +261,7 @@
         if (referenceCopy) pageScaleReferences[page] = { ...referenceCopy };
         else delete pageScaleReferences[page];
       }
-      recomputeLengthsForPage(measurements, pageScales, page, measureLengthPx);
+      recomputeLengthsForPage(measurements, pageScales, page, measureLengthPx, measureAreaPx);
     }
   }
 
@@ -259,16 +269,29 @@
     delete pageScales[page];
     if (pageScaleReferences) delete pageScaleReferences[page];
     for (const measurement of measurements || []) {
-      if (measurementPage(measurement) === page) measurement.lengthInches = null;
+      if (measurementPage(measurement) !== page) continue;
+      if (isCountMeasurement(measurement)) continue;
+      measurement.lengthInches = null;
+      if (measurement.areaSqInches != null) measurement.areaSqInches = null;
     }
   }
 
-  function recomputeLengthsForPage(measurements, pageScales, page, measureLengthPx) {
+  function recomputeLengthsForPage(measurements, pageScales, page, measureLengthPx, measureAreaPx) {
     const scale = pageScales[page] || null;
     for (const measurement of measurements || []) {
       if (measurementPage(measurement) !== page) continue;
+      if (isCountMeasurement(measurement)) {
+        measurement.lengthPx = 0;
+        measurement.lengthInches = 0;
+        continue;
+      }
       measurement.lengthPx = measureLengthPx(measurement);
       measurement.lengthInches = scale ? (measurement.lengthPx / scale) : null;
+      const areaPx = measureAreaPx ? measureAreaPx(measurement) : null;
+      if (areaPx != null && Number.isFinite(areaPx)) {
+        measurement.areaPx = areaPx;
+        measurement.areaSqInches = scale ? areaPx / (scale * scale) : null;
+      }
     }
   }
 

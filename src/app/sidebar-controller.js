@@ -65,10 +65,22 @@
     pathVisibilityHidden = measurement?.pathVisibilityHidden,
   }) {
     const name = cleanMeasurementName(measurement.name, measurement);
-    const isUnscaled = measurement.lengthInches == null;
+    const quantities = window.TakeoffQuantities;
+    const role = quantities?.measurementRole?.(measurement) || 'linear';
+    const isCount = role === 'count';
+    const isArea = role === 'area';
+    const isUnscaled = isCount ? false : (isArea
+      ? measurement.areaSqInches == null
+      : measurement.lengthInches == null);
     const onOtherPage = measurement.page !== currentPage;
-    const lengthValue = isUnscaled ? 'unscaled' : formatLength(measurement.lengthInches);
-    const lengthUnit = isUnscaled ? '' : unitLabel(unit);
+    const lengthValue = isUnscaled
+      ? 'unscaled'
+      : (isCount
+        ? String(quantities.netQuantity(measurement, unit) || 1)
+        : (isArea
+          ? (quantities ? quantities.formatQuantity(quantities.netQuantity(measurement, unit), 'area', unit) : formatLength(measurement.lengthInches))
+          : formatLength(measurement.lengthInches)));
+    const lengthUnit = isUnscaled ? '' : (quantities ? quantities.quantityUnitLabel(role, unit) : unitLabel(unit));
     const detailsPresent = (hasRunDetails || defaultHasRunDetails)(measurement.runDetails);
     const pathDisplayName = cleanString(measurement.pathName) || name || 'Path';
     const pathCategorySubtitle = measurementCategorySubtitle(measurement);

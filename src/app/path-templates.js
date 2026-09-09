@@ -5,6 +5,7 @@
   const DEFAULT_ANCHOR_FILL = '#ffffff';
   const VALID_GEOMETRIES = new Set(['line', 'freehand']);
   const VALID_STROKE_STYLES = new Set(['solid', 'dashed', 'dotted']);
+  const VALID_TAKEOFF_ROLES = new Set(['linear', 'area', 'count']);
   let generatedId = 0;
 
   function cloneValue(value) {
@@ -85,6 +86,22 @@
     return Number.isFinite(number) ? number : fallback;
   }
 
+  function normalizeTakeoffRole(value) {
+    return VALID_TAKEOFF_ROLES.has(value) ? value : 'linear';
+  }
+
+  function normalizeWastePercent(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < 0) return 0;
+    return Math.min(1000, number);
+  }
+
+  function normalizeMultiplier(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) return 1;
+    return number;
+  }
+
   function createDefaultPath(templateId = DEFAULT_TEMPLATE_ID) {
     return {
       id: defaultPathIdForTemplate(templateId),
@@ -102,6 +119,9 @@
         border: DEFAULT_STROKE_COLOR,
         borderMatchesStroke: true,
       },
+      takeoffRole: 'linear',
+      wastePercent: 0,
+      multiplier: 1,
       order: 0,
     };
   }
@@ -118,6 +138,9 @@
       geometry: VALID_GEOMETRIES.has(source.geometry) ? source.geometry : 'line',
       stroke,
       anchors: normalizeAnchors(source.anchors, stroke),
+      takeoffRole: normalizeTakeoffRole(source.takeoffRole),
+      wastePercent: normalizeWastePercent(source.wastePercent),
+      multiplier: normalizeMultiplier(source.multiplier),
       order: normalizeOrder(source.order, options.order || 0),
     };
     if (category.id || category.name) {
@@ -263,6 +286,9 @@
           geometry: patch.geometry || path.geometry,
           stroke: { ...path.stroke, ...sourceObject(patch.stroke) },
           anchors: { ...path.anchors, ...sourceObject(patch.anchors) },
+          takeoffRole: hasOwn(patch, 'takeoffRole') ? patch.takeoffRole : path.takeoffRole,
+          wastePercent: hasOwn(patch, 'wastePercent') ? patch.wastePercent : path.wastePercent,
+          multiplier: hasOwn(patch, 'multiplier') ? patch.multiplier : path.multiplier,
         }, { templateId: template.id, order: path.order });
       }),
     }));
@@ -289,6 +315,9 @@
           geometry: patch.geometry || path.geometry,
           stroke: { ...path.stroke, ...strokePatch },
           anchors: { ...path.anchors, ...anchorPatch },
+          takeoffRole: hasOwn(patch, 'takeoffRole') ? patch.takeoffRole : path.takeoffRole,
+          wastePercent: hasOwn(patch, 'wastePercent') ? patch.wastePercent : path.wastePercent,
+          multiplier: hasOwn(patch, 'multiplier') ? patch.multiplier : path.multiplier,
         };
         if (hasCategory) {
           delete next.pathCategoryId;
@@ -376,5 +405,8 @@
     selectPath,
     activePathForState,
     cloneValue,
+    normalizeTakeoffRole,
+    normalizeWastePercent,
+    normalizeMultiplier,
   };
 })();

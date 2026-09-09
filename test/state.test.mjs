@@ -73,6 +73,9 @@ test('createInitialState returns fresh mutable collections and current defaults'
         border: '#b6ff3c',
         borderMatchesStroke: true,
       },
+      takeoffRole: 'linear',
+      wastePercent: 0,
+      multiplier: 1,
       order: 0,
     }],
   }]);

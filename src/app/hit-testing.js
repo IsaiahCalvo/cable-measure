@@ -246,6 +246,11 @@
   }
 
   function projectPointToMeasurement(point, measurement) {
+    if (measurements.isCountMeasurement?.(measurement)) {
+      const target = (measurement.points || [])[0];
+      if (!target) return null;
+      return { type: 'count', point: { ...target }, localT: 0, distance: geometry.distancePx(point, target) };
+    }
     if (measurements.isMixedMeasurement?.(measurement)) return projectPointToMixedMeasurement(point, measurement);
     if (measurements.isCircleMeasurement?.(measurement)) return measurements.projectPointToCircleMeasurement(point, measurement);
     if (measurements.isArcMeasurement?.(measurement)) return measurements.projectPointToArcMeasurement(point, measurement);
@@ -289,6 +294,11 @@
   function findNearestMeasurement(measurementList, point, tolerance) {
     for (const measurement of measurementList || []) {
       const points = measurements.measurementDisplayPoints(measurement);
+      if (measurements.isCountMeasurement?.(measurement) || points.length === 1) {
+        const target = points[0];
+        if (target && geometry.distancePx(point, target) <= Math.max(tolerance, 8)) return measurement.id;
+        continue;
+      }
       for (let index = 1; index < points.length; index++) {
         const distance = geometry.pointToSegmentDist(point, points[index - 1], points[index]);
         if (distance <= tolerance) return measurement.id;
@@ -419,7 +429,7 @@
     for (const measurement of measurementList || []) {
       if (!isVisibleMeasurement(measurement)) continue;
       const points = measurements.measurementDisplayPoints(measurement);
-      if (!points || points.length < 2) continue;
+      if (!points || !points.length) continue;
       const bounds = measurementBoundsFromPoints(points);
       if (!bounds) continue;
       if (mode === 'window') {

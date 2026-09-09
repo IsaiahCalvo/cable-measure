@@ -73,7 +73,7 @@ test('buildSidebarModel keeps This Page and Categories tabs for single-page docu
 
   assert.equal(model.effectiveSidebarTab, 'categories');
   assert.equal(model.showScopeTabs, true);
-  assert.deepEqual(plain(model.availableScopeTabs), ['page', 'categories']);
+  assert.deepEqual(plain(model.availableScopeTabs), ['page', 'categories', 'report']);
   assert.equal(model.totalHeadingText, 'Categories Total');
   assert.equal(model.pathGroups.length, 1);
   assert.equal(model.categorySections.length, 1);

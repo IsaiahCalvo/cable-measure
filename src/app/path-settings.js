@@ -100,6 +100,9 @@
       pathId: cleanString(group.pathId),
       pathName: cleanString(group.pathName) || cleanString(group.displayName) || 'Path',
       pathStyle: pathStyleFromSource(group),
+      takeoffRole: window.TakeoffQuantities?.normalizeRole?.(group.takeoffRole || group.measurements?.[0]?.takeoffRole) || 'linear',
+      wastePercent: window.TakeoffQuantities?.normalizeWastePercent?.(group.wastePercent ?? group.measurements?.[0]?.wastePercent) || 0,
+      multiplier: window.TakeoffQuantities?.normalizeMultiplier?.(group.multiplier ?? group.measurements?.[0]?.multiplier) || 1,
       hasMixedCategories,
       pathCategoryId: category.id,
       pathCategoryName: category.name,
@@ -112,6 +115,15 @@
     if (hasOwn(source, 'pathName')) normalized.pathName = cleanString(source.pathName) || 'Path';
     if (hasOwn(source, 'pathStyle') || hasOwn(source, 'stroke') || hasOwn(source, 'anchors')) {
       normalized.pathStyle = pathStyleFromSource(source);
+    }
+    if (hasOwn(source, 'takeoffRole')) {
+      normalized.takeoffRole = window.TakeoffQuantities?.normalizeRole?.(source.takeoffRole) || 'linear';
+    }
+    if (hasOwn(source, 'wastePercent')) {
+      normalized.wastePercent = window.TakeoffQuantities?.normalizeWastePercent?.(source.wastePercent) || 0;
+    }
+    if (hasOwn(source, 'multiplier')) {
+      normalized.multiplier = window.TakeoffQuantities?.normalizeMultiplier?.(source.multiplier) || 1;
     }
     const hasCategory = hasOwn(source, 'pathCategoryId')
       || hasOwn(source, 'pathCategoryName')
@@ -174,6 +186,8 @@
       if (settings.pathStyle.stroke?.color) next.color = settings.pathStyle.stroke.color;
     }
     if (settings.hasCategory) applyCategory(next, settings);
+    if (hasOwn(settings, 'wastePercent')) next.wastePercent = settings.wastePercent;
+    if (hasOwn(settings, 'multiplier')) next.multiplier = settings.multiplier;
     return next;
   }
 
@@ -389,6 +403,9 @@
       el('pathSettingsAnchorFill').value = settings.pathStyle.anchors.fill;
       el('pathSettingsAnchorBorder').value = settings.pathStyle.anchors.border;
       el('pathSettingsAnchorBorderMatches').checked = settings.pathStyle.anchors.borderMatchesStroke;
+      if (el('pathSettingsRole')) el('pathSettingsRole').value = settings.takeoffRole || 'linear';
+      if (el('pathSettingsWaste')) el('pathSettingsWaste').value = String(settings.wastePercent ?? 0);
+      if (el('pathSettingsMultiplier')) el('pathSettingsMultiplier').value = String(settings.multiplier ?? 1);
       populateCategories(settings);
       configureScope(group, currentRun, settings);
       updatePreview();
@@ -428,6 +445,9 @@
       const patch = {
         pathName: el('pathSettingsName').value.trim() || context?.pathName || 'Path',
         pathStyle: styleFromFields(),
+        takeoffRole: el('pathSettingsRole')?.value || 'linear',
+        wastePercent: el('pathSettingsWaste')?.value,
+        multiplier: el('pathSettingsMultiplier')?.value,
       };
       if (!category.keep) {
         patch.pathCategoryId = category.id;

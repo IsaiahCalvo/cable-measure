@@ -65,6 +65,9 @@
     if (modeHotkeys[key]) return { action: 'set-mode', mode: modeHotkeys[key] };
     if (key === 'e') return { action: 'set-draw-tool', tool: 'circle' };
     if (key === 'a') return { action: 'set-draw-tool', tool: 'arc' };
+    if (key === 'r') return { action: 'set-draw-mode', drawMode: 'area' };
+    if (key === 'n') return { action: 'set-draw-mode', drawMode: 'count' };
+    if (key === 'o') return { action: 'toggle-polar-lock', preventDefault: true };
     if (key === 'f') return { action: 'fit-view' };
     return null;
   }

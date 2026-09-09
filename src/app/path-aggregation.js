@@ -131,8 +131,11 @@
     if (normalized === 'path') return 'path';
     if (normalized === 'circle') return 'circle';
     if (normalized === 'arc') return 'arc';
+    if (normalized === 'area') return 'area';
+    if (normalized === 'count') return 'count';
     if (measurement?.circle?.center && Number.isFinite(measurement.circle.radius)) return 'circle';
     if (measurement?.arc?.center && Number.isFinite(measurement.arc.radius)) return 'arc';
+    if (measurement?.area?.enabled) return 'area';
     return normalized === 'freehand' ? 'freehand' : 'line';
   }
 
@@ -140,10 +143,13 @@
     if (Array.isArray(measurement?.points) && measurement.points.length) return measurement.points.length;
     if (measurementType(measurement) === 'circle') return 2;
     if (measurementType(measurement) === 'arc') return 2;
+    if (measurementType(measurement) === 'count') return 1;
     return 0;
   }
 
   function scaledLengthInches(measurement) {
+    const type = measurementType(measurement);
+    if (type === 'count' || type === 'area' || measurement?.area?.enabled) return null;
     if (measurement?.lengthInches == null) return null;
     const inches = Number(measurement.lengthInches);
     return Number.isFinite(inches) ? inches : null;
